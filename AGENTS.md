@@ -7,6 +7,11 @@ file lists what an agent must know before changing code.
 > [docs/agent-access.md](docs/agent-access.md) and
 > [skills/dreamward/SKILL.md](skills/dreamward/SKILL.md).
 
+## Product and brand
+
+- What Dreamward is for, who it serves and what is out of scope: [docs/PRD.md](docs/PRD.md). Check a feature against it before building.
+- Voice, names and visual rules: [docs/brand.md](docs/brand.md) and [docs/design-system.md](docs/design-system.md).
+
 ## Stack
 
 pnpm 10 + turbo monorepo, Node ≥ 22, TypeScript everywhere.
@@ -56,6 +61,10 @@ Run typecheck and the API tests before you say a change is done.
    - an OpenAPI entry
    - a CLI command where useful
    - a line in `docs/agent-access.md`
+
+## Review bar
+
+When you review a change, yours or someone else's, a finding blocks only when you can write it as "who does what, and what goes wrong" for a real user in normal use. Always blocking: lost or corrupted user data, a tenant-isolation or security hole, a privacy leak, and anything that breaks the hard rules above. Over-building is a finding too: say how it could be simpler. Ignore pure style.
 
 ## Commits
 

@@ -4,6 +4,10 @@
 
 ## How it was tested
 
+## Review bar
+
+A review finding blocks only when it names who does what and what goes wrong for a real user. Lost data, security and privacy always block; "could be simpler" is a finding too. See "Review bar" in AGENTS.md.
+
 ## Checklist
 
 - [ ] Tests added/updated; `pnpm -r typecheck` and `pnpm --filter @dreamward/api test` pass
