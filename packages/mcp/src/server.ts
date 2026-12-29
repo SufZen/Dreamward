@@ -11,12 +11,12 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { DreamwardApiError, type DreamwardClient } from '@dreamward/client';
-import { RITUALS } from '@dreamward/shared';
+import { agentDraftReceiptSchema, agentDraftSchema, type ApiKeyScope, RITUALS } from '@dreamward/shared';
 import { TOOLS, toolAccess, toolAnnotations } from './tools';
 
 export interface WhoAmI {
   user: { id: number; email: string } | null;
-  key: { name: string | null; scope: 'read' | 'write' };
+  key: { name: string | null; scope: ApiKeyScope };
   server: { version: string; schema: number };
 }
 
@@ -24,7 +24,7 @@ export interface CreateServerOptions {
   client: DreamwardClient;
   version: string;
   /** from GET /api/v1/whoami — read keys only get read tools */
-  scope: 'read' | 'write';
+  scope: ApiKeyScope;
   checkOnly?: boolean;
 }
 
@@ -37,28 +37,67 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+const proposalDenied = 'Proposal access could not be verified. / לא ניתן לאמת הרשאה להצעות.';
+const draftConsent = 'Show the user the exact draft and get explicit consent before sending. The account owner must approve it separately in Dreamward. / יש להציג את הטיוטה במלואה ולקבל הסכמה מפורשת לפני השליחה. נדרש אישור נפרד של בעל החשבון ב־Dreamward.';
+
+export function proposalStatus(me: WhoAmI) {
+  const { version, schema } = me.server;
+  if (me.key.scope !== 'propose' || me.user !== null || typeof version !== 'string' ||
+      !/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version) || !Number.isSafeInteger(schema) || schema < 0) {
+    throw new Error(proposalDenied);
+  }
+  return { scope: me.key.scope, version, schema };
+}
+
+function registerDraftTool(server: McpServer, client: DreamwardClient): void {
+  // The SDK formats validation issues before the handler runs. Hide unknown
+  // field names and invalid enum values, both of which may contain private text.
+  const invalid = 'Invalid draft. / טיוטה לא תקינה.';
+  const inputSchema = agentDraftSchema.strict(invalid).extend({
+    kind: z.enum(agentDraftSchema.shape.kind.options, { message: invalid }),
+  });
+  server.registerTool('submit_draft', {
+    description: 'Send one insight or action for review. Reuse sourceRef on retry. / שליחת תובנה או פעולה לבדיקה. בניסיון חוזר יש להשתמש באותו sourceRef. ' + draftConsent,
+    inputSchema,
+    annotations: toolAnnotations('submit_draft'),
+  }, async (draft) => {
+    try {
+      const receipt = agentDraftReceiptSchema.parse(await client.submitDraft(draft));
+      return { content: [{ type: 'text', text: JSON.stringify(receipt) }] };
+    } catch {
+      return { isError: true, content: [{ type: 'text', text: 'Draft receipt unavailable. / לא התקבל אישור קליטה לטיוטה.' }] };
+    }
+  });
+}
+
 export function createDreamwardServer({ client, version, scope, checkOnly }: CreateServerOptions): McpServer {
-  if (checkOnly) {
-    const probe = new McpServer({ name: 'dreamward', version });
-    const denied = 'Read access could not be verified. / לא ניתן לאמת הרשאת קריאה.';
-    if (scope !== 'read') throw new Error(denied);
+  const proposalsOnly = scope === 'propose';
+  if (proposalsOnly !== client.proposalsOnly) throw new Error(proposalDenied);
+  if (checkOnly || proposalsOnly) {
+    const denied = proposalsOnly ? proposalDenied : 'Read access could not be verified. / לא ניתן לאמת הרשאת קריאה.';
+    if (checkOnly && scope !== 'read') throw new Error(denied);
+    const probe = new McpServer({ name: 'dreamward', version }, proposalsOnly ? { instructions: draftConsent } : {});
     probe.registerTool('get_access_status', {
-      description: 'Verify read access and server version. / בדיקת הרשאת קריאה וגרסת השרת.',
-      inputSchema: {},
+      description: proposalsOnly
+        ? 'Verify proposal access and server version. / בדיקת הרשאה להצעות וגרסת השרת.'
+        : 'Verify read access and server version. / בדיקת הרשאת קריאה וגרסת השרת.',
+      inputSchema: z.object({}).strict(denied),
       annotations: toolAnnotations('get_access_status'),
     }, async () => {
       try {
         const me = await client.get<WhoAmI>('/whoami');
         const { version, schema } = me.server;
-        if (me.key.scope !== 'read' || typeof version !== 'string' || !Number.isInteger(schema)) throw new Error(denied);
-        const text = JSON.stringify({ scope: 'read', version, schema });
+        if (me.key.scope !== scope || typeof version !== 'string' || !Number.isInteger(schema)) throw new Error(denied);
+        const text = JSON.stringify(proposalsOnly ? proposalStatus(me) : { scope, version, schema });
         return { content: [{ type: 'text', text }] };
       } catch {
         return { isError: true, content: [{ type: 'text', text: denied }] };
       }
     });
+    if (proposalsOnly) registerDraftTool(probe, client);
     return probe;
   }
+  if (scope !== 'read' && scope !== 'write') throw new Error('Unknown scope. / הרשאה לא מוכרת.');
 
   const server = new McpServer(
     { name: 'dreamward', version },

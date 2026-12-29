@@ -244,7 +244,27 @@ export type ProposalEnvelope = z.infer<typeof proposalEnvelopeSchema>;
 
 export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'failed';
 
+export const apiKeyScopeSchema = z.enum(['read', 'write', 'propose']);
+export type ApiKeyScope = z.infer<typeof apiKeyScopeSchema>;
+
+/** An external agent submits one new item. The server chooses the destination
+ * and derives the agent label from the authenticated key. */
+export const agentDraftSchema = z.object({
+  kind: z.enum(['insight', 'action']),
+  title: z.string().trim().min(1).max(160),
+  text: z.string().trim().min(1).max(4000),
+  sourceRef: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).describe('Stable opaque reference for this suggestion. Reuse it on retry.'),
+  sourceDate: z.string().date().describe('Date of the source in YYYY-MM-DD format.'),
+}).strict();
+export type AgentDraft = z.infer<typeof agentDraftSchema>;
+export const agentDraftReceiptSchema = z.object({
+  id: z.string().regex(/^draft-[a-f0-9]{64}$/),
+  received: z.literal(true),
+}).strict();
+export type AgentDraftReceipt = z.infer<typeof agentDraftReceiptSchema>;
+
 export interface ProposalRow {
+  source?: { agent: string; sourceRef: string; sourceDate: string };
   id: string;
   conversationId: string | null;
   type: ProposalType;

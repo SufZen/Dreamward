@@ -23,6 +23,7 @@ interface Op {
   response?: ZodTypeAny;
   query?: Record<string, ZodTypeAny>;
   write?: boolean;
+  propose?: boolean;
 }
 
 const id = z.string().describe('id');
@@ -31,7 +32,8 @@ const listItems = z.array(z.object({ text: z.string() }));
 
 const OPS: Op[] = [
   // agent helpers
-  { method: 'get', path: '/whoami', tag: 'Agent', summary: 'Who am I: account, key scope, server version', response: z.object({ user: z.object({ id: z.number(), email: z.string() }).nullable(), key: z.object({ name: z.string().nullable(), scope: z.enum(['read', 'write']) }), server: z.object({ version: z.string(), schema: z.number() }) }) },
+  { method: 'get', path: '/whoami', tag: 'Agent', summary: 'Key scope and server version (account omitted for proposal keys)', response: z.object({ user: z.object({ id: z.number(), email: z.string() }).nullable(), key: z.object({ name: z.string().nullable(), scope: S.apiKeyScopeSchema }), server: z.object({ version: z.string(), schema: z.number() }) }) },
+  { method: 'post', path: '/drafts', tag: 'Agent', summary: 'Submit an insight or action for owner review', propose: true, body: S.agentDraftSchema, response: S.agentDraftReceiptSchema },
   { method: 'get', path: '/overview', tag: 'Agent', summary: 'The whole book as compact markdown (best context)', query: { detail: z.enum(['minimal', 'compact', 'full']).optional() }, response: z.object({ markdown: z.string(), version: z.number(), detail: z.string() }) },
   { method: 'get', path: '/search', tag: 'Agent', summary: 'Full-text search across the book', query: { q: z.string(), limit: z.number().int().optional() } },
   { method: 'get', path: '/briefings/latest', tag: 'Agent', summary: "Latest morning briefing Clarity wrote" },
@@ -94,7 +96,7 @@ export function openApiDocument(): unknown {
   const bearer = registry.registerComponent('securitySchemes', 'apiKey', {
     type: 'http',
     scheme: 'bearer',
-    description: 'Personal API key (lbk_…) from Settings → AI agent access. Read keys can only call GET.',
+    description: 'From Settings → AI agent access. Read and write keys use lbk_. Proposal keys (dwp_) allow only GET /whoami and POST /drafts.',
   });
   for (const op of OPS) {
     const params = [...op.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
@@ -103,7 +105,9 @@ export function openApiDocument(): unknown {
       path: op.path,
       tags: [op.tag],
       summary: op.summary,
-      description: op.write ? 'Requires a read & write key. Recorded in the account’s agent audit log.' : undefined,
+      description: op.propose
+        ? 'Requires a proposal key. Reuse sourceRef for identical retries. Only the owner can approve or reject in Dreamward.'
+        : op.write ? 'Requires a read & write key. Recorded in the account’s agent audit log.' : undefined,
       security: [{ [bearer.name]: [] }],
       request: {
         params: params.length ? z.object(Object.fromEntries(params.map((p) => [p, z.string()]))) : undefined,
@@ -113,7 +117,11 @@ export function openApiDocument(): unknown {
       responses: {
         200: { description: 'OK', content: op.response ? { 'application/json': { schema: op.response } } : undefined },
         401: { description: 'Missing or invalid API key' },
-        403: { description: 'Read-only key used for a write' },
+        403: { description: 'Insufficient key scope' },
+        ...(op.propose ? {
+          400: { description: 'Invalid draft' },
+          409: { description: 'Same key and sourceRef submitted with different content' },
+        } : {}),
       },
     });
   }

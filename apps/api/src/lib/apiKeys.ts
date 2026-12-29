@@ -7,6 +7,7 @@
  * ========================================================================= */
 import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { apiKeyScopeSchema, type ApiKeyScope } from '@dreamward/shared';
 import { getControlDb, controlSchema } from '../db/control';
 
 export const TOKEN_PREFIX = 'lbk_';
@@ -14,7 +15,10 @@ const PREFIX_DISPLAY_LEN = 12;
 /** last_used_at writes are throttled to once a minute per key. */
 const LAST_USED_BUMP_MS = 60_000;
 
-export type ApiKeyScope = 'read' | 'write';
+export type { ApiKeyScope };
+// Older servers accept only lbk_ and check for read-only by exclusion. A
+// rollback must never turn a new proposal key into a general write key.
+const PROPOSE_PREFIX = 'dwp_';
 
 export interface ResolvedApiKey {
   keyId: number;
@@ -23,8 +27,8 @@ export interface ResolvedApiKey {
   name: string;
 }
 
-export function generateApiKey(): string {
-  return TOKEN_PREFIX + randomBytes(32).toString('base64url');
+export function generateApiKey(scope: ApiKeyScope = 'read'): string {
+  return (scope === 'propose' ? PROPOSE_PREFIX : TOKEN_PREFIX) + randomBytes(32).toString('base64url');
 }
 
 export function hashApiKey(token: string): string {
@@ -40,7 +44,8 @@ export function displayPrefix(token: string): string {
  * or disabled-user keys — the caller answers 401 without detail.
  */
 export function resolveApiKey(token: string): ResolvedApiKey | null {
-  if (!token.startsWith(TOKEN_PREFIX)) return null;
+  const proposalKey = token.startsWith(PROPOSE_PREFIX);
+  if (!proposalKey && !token.startsWith(TOKEN_PREFIX)) return null;
   const db = getControlDb();
   const row = db
     .select({
@@ -55,6 +60,8 @@ export function resolveApiKey(token: string): ResolvedApiKey | null {
     .where(eq(controlSchema.apiKeys.tokenHash, hashApiKey(token)))
     .get();
   if (!row || row.revokedAt !== null) return null;
+  const scope = apiKeyScopeSchema.safeParse(row.scope);
+  if (!scope.success || proposalKey !== (scope.data === 'propose')) return null;
 
   const user = db
     .select({ status: controlSchema.controlUsers.status })
@@ -71,5 +78,5 @@ export function resolveApiKey(token: string): ResolvedApiKey | null {
       .run();
   }
 
-  return { keyId: row.id, uid: row.userId, scope: row.scope as ApiKeyScope, name: row.name };
+  return { keyId: row.id, uid: row.userId, scope: scope.data, name: row.name };
 }

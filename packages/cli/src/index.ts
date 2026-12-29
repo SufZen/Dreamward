@@ -6,7 +6,7 @@
 import pkg from '../package.json' with { type: 'json' };
 import { Command } from 'commander';
 import { DreamwardClient, DreamwardApiError } from '@dreamward/client';
-import { loadConfig, requireConfig, saveConfig } from './config';
+import { loadConfig, requireAccountKey, requireConfig, saveConfig } from './config';
 import { runSetup } from './setup';
 
 interface GoalRow {
@@ -65,6 +65,7 @@ program
   .requiredOption('--url <url>', 'Dreamward server, e.g. https://dreamward.example.com — or "desktop" for the desktop app')
   .requiredOption('--key <key>', 'personal API key (lbk_…) from Settings → AI agent access')
   .action(async (opts: { url: string; key: string }) => {
+    requireAccountKey(opts.key);
     const c = new DreamwardClient({ baseUrl: opts.url, apiKey: opts.key });
     try {
       await c.get('/goals/summary'); // validates URL + key + scope=read at minimum
@@ -331,9 +332,11 @@ program
   .description('run the Dreamward MCP server on stdio (for AI agents; uses your login or DREAMWARD_URL/DREAMWARD_API_KEY)')
   .option('--require-read', 'require a verified read-only key / נדרש מפתח מאומת לקריאה בלבד')
   .option('--check-only', 'verify read access without exposing content / בדיקת גישה לקריאה ללא חשיפת תוכן')
-  .action(async (opts: { requireRead?: boolean; checkOnly?: boolean }) => {
-    const cfg = requireConfig({ envOnly: opts.requireRead || opts.checkOnly });
+  .option('--proposals-only', 'submit drafts with a dedicated environment key / שליחת טיוטות בלבד עם מפתח ייעודי ממשתני הסביבה')
+  .action(async (opts: { requireRead?: boolean; checkOnly?: boolean; proposalsOnly?: boolean }) => {
     const { startStdio } = await import('@dreamward/mcp');
+    if (opts.proposalsOnly) return startStdio(opts);
+    const cfg = requireConfig({ envOnly: opts.requireRead || opts.checkOnly });
     await startStdio({ baseUrl: cfg.url, apiKey: cfg.apiKey, ...opts });
   });
 

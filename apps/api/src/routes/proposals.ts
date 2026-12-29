@@ -1,13 +1,15 @@
 import type { FastifyInstance } from 'fastify';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { ProposalRow, ProposalType } from '@dreamward/shared';
 import { getDb, schema } from '../db/client';
 import { nowMs } from '../lib/id';
 import { executeProposal } from '../services/proposalExecutor';
+import { draftSource } from '../services/agentDrafts';
 
 function toRow(r: typeof schema.proposals.$inferSelect): ProposalRow {
   return {
     id: r.id,
+    source: draftSource(r),
     conversationId: r.conversationId,
     type: r.type as ProposalType,
     payload: r.payload,
@@ -33,25 +35,30 @@ export default async function proposalRoutes(app: FastifyInstance) {
   app.post('/proposals/:id/approve', async (req, reply) => {
     const { id } = req.params as { id: string };
     const db = getDb();
-    const row = db.select().from(schema.proposals).where(eq(schema.proposals.id, id)).get();
-    if (!row) return reply.code(404).send({ error: 'not_found' });
-    if (row.status !== 'pending') return reply.code(409).send({ error: 'already_resolved', status: row.status });
-
-    try {
-      const resultRef = executeProposal(row.type as ProposalType, row.payload, row.conversationId, row.id);
-      db.update(schema.proposals)
-        .set({ status: 'approved', resultRef, resolvedAt: nowMs() })
-        .where(eq(schema.proposals.id, id))
-        .run();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      db.update(schema.proposals)
-        .set({ status: 'failed', error: message, resolvedAt: nowMs() })
-        .where(eq(schema.proposals.id, id))
-        .run();
-    }
-    const updated = db.select().from(schema.proposals).where(eq(schema.proposals.id, id)).get()!;
-    return toRow(updated);
+    // The mutation and the decision must commit together. The nested savepoint
+    // lets us record a failed proposal without retaining partial mutations.
+    const result = db.transaction((tx) => {
+      const row = tx.select().from(schema.proposals).where(eq(schema.proposals.id, id)).get();
+      if (!row) return null;
+      if (row.status !== 'pending') return { resolved: row.status };
+      const source = draftSource(row);
+      let decision;
+      try {
+        const resultRef = tx.transaction(() =>
+          executeProposal(row.type as ProposalType, row.payload, row.conversationId, row.id, source?.sourceDate),
+        );
+        decision = { status: 'approved', resultRef };
+      } catch (err) {
+        const error = source ? 'draft_failed' : err instanceof Error ? err.message : String(err);
+        decision = { status: 'failed', error };
+      }
+      const updated = tx.update(schema.proposals).set({ ...decision, resolvedAt: nowMs() })
+        .where(eq(schema.proposals.id, id)).returning().get();
+      return { updated };
+    }, { behavior: 'immediate' });
+    if (!result) return reply.code(404).send({ error: 'not_found' });
+    if ('resolved' in result) return reply.code(409).send({ error: 'already_resolved', status: result.resolved });
+    return toRow(result.updated);
   });
 
   app.post('/proposals/:id/reject', async (req, reply) => {
@@ -60,10 +67,11 @@ export default async function proposalRoutes(app: FastifyInstance) {
     const res = db
       .update(schema.proposals)
       .set({ status: 'rejected', resolvedAt: nowMs() })
-      .where(eq(schema.proposals.id, id))
-      .run();
-    if (res.changes === 0) return reply.code(404).send({ error: 'not_found' });
-    const updated = db.select().from(schema.proposals).where(eq(schema.proposals.id, id)).get()!;
-    return toRow(updated);
+      .where(and(eq(schema.proposals.id, id), eq(schema.proposals.status, 'pending')))
+      .returning().get();
+    if (res) return toRow(res);
+    const row = db.select({ status: schema.proposals.status }).from(schema.proposals).where(eq(schema.proposals.id, id)).get();
+    if (!row) return reply.code(404).send({ error: 'not_found' });
+    return reply.code(409).send({ error: 'already_resolved', status: row.status });
   });
 }

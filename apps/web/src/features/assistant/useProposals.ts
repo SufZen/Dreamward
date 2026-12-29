@@ -7,12 +7,20 @@ interface ProposalsResponse {
   pendingCount: number;
 }
 
+const pendingProposals = {
+  queryKey: ['proposals'],
+  queryFn: () => api.get<ProposalsResponse>('/proposals?status=pending'),
+  refetchInterval: 30_000,
+};
+
 export function usePendingCount() {
+  return useQuery({ ...pendingProposals, select: (d) => d.pendingCount });
+}
+
+export function usePendingAgentDrafts() {
   return useQuery({
-    queryKey: ['proposals'],
-    queryFn: () => api.get<ProposalsResponse>('/proposals?status=pending'),
-    refetchInterval: 30_000,
-    select: (d) => d.pendingCount,
+    ...pendingProposals,
+    select: (d) => d.items.filter((proposal) => proposal.source),
   });
 }
 
@@ -35,13 +43,15 @@ function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
 
 export function useResolveProposal() {
   const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ['proposals'] });
   const approve = useMutation({
     mutationFn: (id: string) => api.post<ProposalRow>(`/proposals/${id}/approve`),
     onSuccess: () => invalidateAll(qc),
+    onError: refresh,
   });
   const reject = useMutation({
     mutationFn: (id: string) => api.post<ProposalRow>(`/proposals/${id}/reject`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['proposals'] }),
+    onSettled: refresh,
   });
   return { approve, reject };
 }

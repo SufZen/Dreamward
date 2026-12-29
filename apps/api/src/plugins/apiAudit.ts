@@ -17,6 +17,7 @@ const SUMMARY_MAX = 500;
 
 /** v1 path segment → { entityType, table used for prior-state capture }. */
 const RESOURCES: Record<string, { entity: string; table?: { id: { name: string } } & object }> = {
+  drafts: { entity: 'draft' },
   actions: { entity: 'action', table: schema.actions },
   goals: { entity: 'goal', table: schema.goals },
   journal: { entity: 'journal_entry', table: schema.journalEntries },
@@ -75,7 +76,9 @@ export default fp(
       }
 
       let summary: string | null = null;
-      if (req.body !== undefined && req.body !== null) {
+      // Drafts can contain private material the owner may reject. Never copy
+      // their text or source into activity, including on failed submissions.
+      if (req.apiKey.scope !== 'propose' && req.body !== undefined && req.body !== null) {
         try {
           summary = JSON.stringify(req.body).slice(0, SUMMARY_MAX);
         } catch {

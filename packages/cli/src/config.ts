@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { isProposalKey } from '@dreamward/client';
 
 export interface CliConfig {
   url: string;
@@ -16,7 +17,14 @@ const dir = join(homedir(), '.dreamward');
 const file = join(dir, 'config.json');
 const envVar = (name: string) => process.env[`DREAMWARD_${name}`] || undefined;
 
+export function requireAccountKey(key: string): void {
+  if (isProposalKey(key)) {
+    throw new Error('Use a proposal key only via the environment with dreamward mcp --proposals-only. / מפתח להצעות מיועד רק למצב הצעות דרך משתני הסביבה.');
+  }
+}
+
 export function saveConfig(cfg: CliConfig): string {
+  requireAccountKey(cfg.apiKey);
   mkdirSync(dir, { recursive: true });
   writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
   try {
@@ -55,5 +63,6 @@ export function requireConfig(opts: { envOnly?: boolean } = {}): CliConfig {
     console.error('(or set DREAMWARD_URL and DREAMWARD_API_KEY)');
     process.exit(1);
   }
+  requireAccountKey(cfg.apiKey);
   return cfg;
 }

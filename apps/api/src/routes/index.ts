@@ -49,8 +49,8 @@ export async function registerFeatureRoutes(app: FastifyInstance) {
 /**
  * The /api/v1 agent surface (bearer API-key auth). A deliberate SUBSET of the
  * feature routes: no llm/codexAuth (provider secrets), no agent chat (SSE),
- * no proposals, no snapshots, no admin/auth/invites. Everything here is
- * tenant-scoped content CRUD + the agent-friendly markdown endpoints.
+ * no proposal list or decisions, no snapshots, no admin/auth/invites.
+ * Draft submission is separate from the tenant-scoped content endpoints.
  */
 export async function registerAgentApiRoutes(app: FastifyInstance) {
   await app.register(categoryRoutes);
