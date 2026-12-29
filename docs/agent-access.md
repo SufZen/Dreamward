@@ -90,6 +90,30 @@ Identity sections take `statement`, `states`, `standards` and `beliefShifts`
    **Desktop app?** Log in with `--url desktop`: agents then always reach the
    running app, whatever local port it got (see [desktop.md](desktop.md)).
 
+### Require a read-only key at startup
+
+For a read-only integration, create a separate **Read** key for each agent.
+Use a build whose `dreamward mcp --help` lists `--require-read` (the published
+0.9.1 CLI predates this flag). Run `dreamward setup codex` without `--write`
+to preview the entry. Add `--require-read` after `mcp` in the launch arguments.
+Supply `DREAMWARD_URL` and `DREAMWARD_API_KEY` to that process through your
+host's secret storage. Strict mode requires both values and ignores saved
+logins. Verify the expected key name and scope during provisioning without
+printing the response. Keep keys out of command arguments and shared configs.
+
+`dreamward mcp --require-read` starts only when `GET /api/v1/whoami` confirms
+the key has scope `read`. A write key, a missing scope or an unreachable server
+stops startup before tool registration. The default command retains support for
+older servers that lack this endpoint. The API checks access on every request.
+
+Read access includes the entire account. Start with `dreamward mcp --check-only`
+for a content-free test. This implies `--require-read` and registers just
+`get_access_status` with no resources or prompts. Each call rechecks access
+and returns only scope, server version and schema number. To grant content
+access later, explicitly replace `--check-only` with `--require-read` and
+restart the connection. Keep personal search terms out of diagnostic URLs.
+Revoke the named key in **Settings → AI agent access**, then disconnect the client.
+
 ### What the agent gets
 
 **Tools** (37 with a write key, 18 read-only with a read key — write tools are
