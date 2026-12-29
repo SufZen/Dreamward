@@ -25,6 +25,7 @@ export interface CreateServerOptions {
   version: string;
   /** from GET /api/v1/whoami — read keys only get read tools */
   scope: 'read' | 'write';
+  checkOnly?: boolean;
 }
 
 function errorText(err: unknown): string {
@@ -36,7 +37,29 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function createDreamwardServer({ client, version, scope }: CreateServerOptions): McpServer {
+export function createDreamwardServer({ client, version, scope, checkOnly }: CreateServerOptions): McpServer {
+  if (checkOnly) {
+    const probe = new McpServer({ name: 'dreamward', version });
+    const denied = 'Read access could not be verified. / לא ניתן לאמת הרשאת קריאה.';
+    if (scope !== 'read') throw new Error(denied);
+    probe.registerTool('get_access_status', {
+      description: 'Verify read access and server version. / בדיקת הרשאת קריאה וגרסת השרת.',
+      inputSchema: {},
+      annotations: toolAnnotations('get_access_status'),
+    }, async () => {
+      try {
+        const me = await client.get<WhoAmI>('/whoami');
+        const { version, schema } = me.server;
+        if (me.key.scope !== 'read' || typeof version !== 'string' || !Number.isInteger(schema)) throw new Error(denied);
+        const text = JSON.stringify({ scope: 'read', version, schema });
+        return { content: [{ type: 'text', text }] };
+      } catch {
+        return { isError: true, content: [{ type: 'text', text: denied }] };
+      }
+    });
+    return probe;
+  }
+
   const server = new McpServer(
     { name: 'dreamward', version },
     {

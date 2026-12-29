@@ -106,10 +106,12 @@ the key has scope `read`. A write key, a missing scope or an unreachable server
 stops startup before tool registration. The default command retains support for
 older servers that lack this endpoint. The API checks access on every request.
 
-Read access includes the entire account. For a content-free smoke test, check
-that every tool has `readOnlyHint: true`, then call `search_content` with
-`{"query":"","limit":1}`. An empty query returns `{"hits":[]}` before searching.
-Use no personal search terms in diagnostics because request URLs can be logged.
+Read access includes the entire account. Start with `dreamward mcp --check-only`
+for a content-free test. This implies `--require-read` and registers just
+`get_access_status` with no resources or prompts. Each call rechecks access
+and returns only scope, server version and schema number. To grant content
+access later, explicitly replace `--check-only` with `--require-read` and
+restart the connection. Keep personal search terms out of diagnostic URLs.
 Revoke the named key in **Settings → AI agent access**, then disconnect the client.
 
 ### What the agent gets

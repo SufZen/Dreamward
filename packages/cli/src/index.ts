@@ -330,10 +330,11 @@ program
   .command('mcp')
   .description('run the Dreamward MCP server on stdio (for AI agents; uses your login or DREAMWARD_URL/DREAMWARD_API_KEY)')
   .option('--require-read', 'require a verified read-only key / נדרש מפתח מאומת לקריאה בלבד')
-  .action(async (opts: { requireRead?: boolean }) => {
-    const cfg = requireConfig({ envOnly: opts.requireRead });
+  .option('--check-only', 'verify read access without exposing content / בדיקת גישה לקריאה ללא חשיפת תוכן')
+  .action(async (opts: { requireRead?: boolean; checkOnly?: boolean }) => {
+    const cfg = requireConfig({ envOnly: opts.requireRead || opts.checkOnly });
     const { startStdio } = await import('@dreamward/mcp');
-    await startStdio({ baseUrl: cfg.url, apiKey: cfg.apiKey, requireRead: opts.requireRead });
+    await startStdio({ baseUrl: cfg.url, apiKey: cfg.apiKey, ...opts });
   });
 
 program

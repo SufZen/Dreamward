@@ -34,6 +34,12 @@ describe('MCP startup with a required read-only key', () => {
     expect(requireConfig({ envOnly: true })).toEqual({ url: config.baseUrl, apiKey: config.apiKey });
   });
 
+  it('check-only requires read scope even without the require-read flag', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ key: { scope: 'write' } }));
+    await expect(startStdio({ ...config, requireRead: false, checkOnly: true })).rejects.toThrow(/^MCP stopped/);
+    expect(createServer).not.toHaveBeenCalled();
+  });
+
   it.each([
     [200, { key: { scope: 'write' } }],
     [200, { key: { scope: 'unknown' } }],
