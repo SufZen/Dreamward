@@ -97,7 +97,9 @@ Use a build whose `dreamward mcp --help` lists `--require-read` (the published
 0.9.1 CLI predates this flag). Run `dreamward setup codex` without `--write`
 to preview the entry. Add `--require-read` after `mcp` in the launch arguments.
 Supply `DREAMWARD_URL` and `DREAMWARD_API_KEY` to that process through your
-host's secret storage. Keep keys out of command arguments and shared configs.
+host's secret storage. Strict mode requires both values and ignores saved
+logins. Verify the expected key name and scope during provisioning without
+printing the response. Keep keys out of command arguments and shared configs.
 
 `dreamward mcp --require-read` starts only when `GET /api/v1/whoami` confirms
 the key has scope `read`. A write key, a missing scope or an unreachable server

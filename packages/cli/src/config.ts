@@ -27,10 +27,11 @@ export function saveConfig(cfg: CliConfig): string {
   return file;
 }
 
-export function loadConfig(): CliConfig | null {
+export function loadConfig(opts: { envOnly?: boolean } = {}): CliConfig | null {
   const url = envVar('URL');
   const apiKey = envVar('API_KEY');
   if (url && apiKey) return { url, apiKey };
+  if (opts.envOnly) return null;
 
   if (!existsSync(file)) return null;
   try {
@@ -44,9 +45,12 @@ export function loadConfig(): CliConfig | null {
   return null;
 }
 
-export function requireConfig(): CliConfig {
-  const cfg = loadConfig();
+export function requireConfig(opts: { envOnly?: boolean } = {}): CliConfig {
+  const cfg = loadConfig(opts);
   if (!cfg) {
+    if (opts.envOnly) {
+      throw new Error('Set both DREAMWARD_URL and DREAMWARD_API_KEY. / יש להגדיר כתובת ומפתח ייעודיים יחד.');
+    }
     console.error('Not configured. Run: dreamward login --url <server> --key <lbk_…>');
     console.error('(or set DREAMWARD_URL and DREAMWARD_API_KEY)');
     process.exit(1);

@@ -331,7 +331,7 @@ program
   .description('run the Dreamward MCP server on stdio (for AI agents; uses your login or DREAMWARD_URL/DREAMWARD_API_KEY)')
   .option('--require-read', 'require a verified read-only key / נדרש מפתח מאומת לקריאה בלבד')
   .action(async (opts: { requireRead?: boolean }) => {
-    const cfg = requireConfig();
+    const cfg = requireConfig({ envOnly: opts.requireRead });
     const { startStdio } = await import('@dreamward/mcp');
     await startStdio({ baseUrl: cfg.url, apiKey: cfg.apiKey, requireRead: opts.requireRead });
   });
