@@ -529,6 +529,9 @@ function WelcomeCard() {
         <Link to="/start" className={cn(buttonVariants({ size: 'lg' }), 'mt-1 self-start')}>
           {he ? 'בוא נתחיל · כ-10 דקות' : 'Start · about 10 min'} <ArrowRight size={16} className="rtl:rotate-180" />
         </Link>
+        <Link to="/journey" className="self-start text-sm underline underline-offset-4">
+          {he ? 'פתיחת מסע מקובץ' : 'Open a journey from a file'}
+        </Link>
       </div>
     </Card>
   );

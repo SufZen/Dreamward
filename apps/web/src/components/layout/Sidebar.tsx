@@ -7,6 +7,7 @@ import {
   ListTodo,
   Moon,
   NotebookPen,
+  Route,
   Search,
   Settings,
   ShieldCheck,
@@ -35,7 +36,7 @@ function itemClasses({ isActive }: { isActive: boolean }) {
 const AREAS_KEY = 'dw-nav-areas-open';
 
 /**
- * Seven places, in the order you use them: today → this season → the book →
+ * Main places, in the order you use them: today → journey → this season → the book →
  * goals and steps → reflection → inspiration. Life areas are a quiet group:
  * the chapter's focus areas are always visible, the rest one click away.
  * Everything else (gallery, snapshots, every page) is in ⌘K.
@@ -108,6 +109,9 @@ export function Sidebar({ open = false, onClose }: { open?: boolean; onClose?: (
 
         <TransitionNavLink to="/" end className={itemClasses}>
           <Sunrise size={18} /> {he ? 'היום' : 'Today'}
+        </TransitionNavLink>
+        <TransitionNavLink to="/journey" className={itemClasses}>
+          <Route size={18} /> {he ? 'מסע של 21 יום' : '21-day journey'}
         </TransitionNavLink>
         <TransitionNavLink to="/chapter" className={itemClasses} data-tour="nav-chapter">
           <Compass size={18} /> {t('chapter')}
