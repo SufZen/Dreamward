@@ -151,6 +151,18 @@ describe('external drafts', () => {
     expect(entries).toMatchObject([{ id: approved.resultRef, title: fixture.title,
       entryDate: Date.parse('2024-02-29T12:00:00+13:00'), bodyRichtext: expect.stringContaining('&lt;b&gt;note&lt;/b&gt;') }]);
     expect(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Auckland' }).format(entries[0].entryDate)).toBe(fixture.sourceDate);
+    expect(entries[0].sourceDate).toBe(fixture.sourceDate);
+    for (const path of ['/api/journal/' + approved.resultRef, '/api/journal?q=Synthetic']) {
+      const response = await app.inject({ url: path, headers: { cookie: owner } });
+      const body = response.json();
+      expect(Array.isArray(body) ? body[0] : body).toMatchObject({ id: approved.resultRef, sourceDate: fixture.sourceDate });
+      expect(response.body).not.toContain(fixture.sourceLabel);
+    }
+    // A later intentional date edit takes precedence over the original source.
+    const edit = await app.inject({ method: 'PUT', url: '/api/journal/' + approved.resultRef,
+      headers: { cookie: owner }, payload: { entryDate: Date.parse('2024-03-10T12:00:00Z') } });
+    expect(edit.statusCode).toBe(200);
+    expect((await journal())[0].sourceDate).toBeNull();
   });
 
   it('preserves rejections and retry receipts across restart, tracks an approved action', async () => {

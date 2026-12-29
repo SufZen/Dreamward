@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 export interface JournalEntry {
   id: string;
   entryDate: number;
+  sourceDate?: string | null;
   title: string | null;
   bodyRichtext: string;
   mood: string | null;
@@ -11,16 +12,26 @@ export interface JournalEntry {
   updatedAt: number;
 }
 
+// A date-only source keeps the same day in the journal, streak and search
+// even if the viewer changes time zones. Ordinary timestamps stay local.
+function localJournalDay(entry: JournalEntry): JournalEntry {
+  return entry.sourceDate
+    ? { ...entry, entryDate: new Date(entry.sourceDate + 'T12:00:00').getTime() }
+    : entry;
+}
+
 export const useJournal = (q?: string) =>
   useQuery({
     queryKey: ['journal', q ?? ''],
     queryFn: () => api.get<JournalEntry[]>(`/journal${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+    select: (rows) => rows.map(localJournalDay).sort((a, b) => b.entryDate - a.entryDate),
   });
 
 export const useJournalEntry = (id: string | undefined) =>
   useQuery({
     queryKey: ['journal-entry', id],
     queryFn: () => api.get<JournalEntry>(`/journal/${id}`),
+    select: localJournalDay,
     enabled: !!id,
   });
 

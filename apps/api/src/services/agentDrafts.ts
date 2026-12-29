@@ -31,7 +31,9 @@ export function submitDraft(key: RequestApiKey, input: AgentDraft): AgentDraftRe
     const prev = tx.select({ type: schema.proposals.type, payload: schema.proposals.payload })
       .from(schema.proposals).where(eq(schema.proposals.id, id)).get();
     if (prev) {
-      if (prev.type !== type || !isDeepStrictEqual(prev.payload, payload)) return 'conflict';
+      // Approval metadata is owner-only and must never affect a retry.
+      const { approvedEntryDate: _date, ...submitted } = prev.payload as Record<string, unknown>;
+      if (prev.type !== type || !isDeepStrictEqual(submitted, payload)) return 'conflict';
     } else {
       const pending = tx.select({ n: count() }).from(schema.proposals).where(and(
         eq(schema.proposals.status, DRAFT_PENDING),

@@ -56,6 +56,19 @@ export class DreamwardApiError extends Error {
   }
 }
 
+/** Only these fixed values may cross the draft tool boundary. */
+export const draftErrors = {
+  source_conflict: 'Reference already used for different text. Ask the owner to review. / המזהה כבר בשימוש לנוסח אחר. יש לפנות לבעל החשבון.',
+  pending_limit: 'Draft queue full. Wait for owner review. / רשימת הטיוטות מלאה. יש להמתין להחלטת בעל החשבון.',
+  rate_limited: 'Wait before retrying with the same reference. / יש להמתין ולנסות שוב עם אותו מזהה.',
+} as const;
+
+export class DraftSubmissionError extends Error {
+  constructor(readonly code: keyof typeof draftErrors) {
+    super(draftErrors[code]);
+  }
+}
+
 export interface DreamwardClientOptions {
   /** e.g. https://dreamward.example.com — /api/v1 is appended automatically. `desktop` = the running desktop app. */
   baseUrl: string;
@@ -93,6 +106,12 @@ export class DreamwardClient {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
+    if (draft && res.status === 409) throw new DraftSubmissionError('source_conflict');
+    if (draft && res.status === 429) {
+      let full = false;
+      try { full = JSON.parse(text)?.error === 'pending_limit'; } catch { /* proxy response */ }
+      throw new DraftSubmissionError(full ? 'pending_limit' : 'rate_limited');
+    }
     if (!res.ok) throw new DreamwardApiError(res.status, this.proposalsOnly || draft ? '' : text.slice(0, 500));
     return (text ? JSON.parse(text) : null) as T;
   }
@@ -108,7 +127,8 @@ export class DreamwardClient {
       if (Object.keys(receipt).length === 2 && typeof id === 'string' && /^draft-[a-f0-9]{64}$/.test(id) && received === true) {
         return { id, received };
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof DraftSubmissionError) throw error;
       // A network or JSON error can contain the upstream response.
     }
     throw new Error('Draft receipt unavailable. / לא התקבל אישור קליטה לטיוטה.');

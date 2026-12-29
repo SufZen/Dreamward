@@ -125,6 +125,20 @@ describe('proposal access', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [409, 'source_conflict'], [429, 'pending_limit'], [429, 'rate_limited'],
+  ] as const)('returns a safe recovery hint for HTTP %s %s', async (status, error) => {
+    vi.stubGlobal('fetch', async () => Response.json({ error, detail: 'private text' }, { status }));
+    const { server, call } = await connect();
+    try {
+      const result = await call('submit_draft', draft);
+      expect(result.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining(error) }] });
+      expect(JSON.stringify(result)).not.toContain('private');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('posts only to the configured server, returns only a receipt, and suppresses upstream errors', async ({ onTestFinished }) => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(Response.json(receipt))

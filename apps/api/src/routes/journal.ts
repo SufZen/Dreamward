@@ -1,8 +1,25 @@
 import type { FastifyInstance } from 'fastify';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, like, sql, type SQL } from 'drizzle-orm';
 import { createJournalSchema, updateJournalSchema } from '@dreamward/shared';
 import { getDb, schema } from '../db/client';
 import { uuid, nowMs } from '../lib/id';
+import { DRAFT_PREFIX } from '../services/agentDrafts';
+
+/** Owner views need the original calendar day even after travel. Expose
+ * just the date, never the draft or other source information. */
+function journalForOwner(where?: SQL) {
+  const { journalEntries: journal, proposals } = schema;
+  return getDb().select({
+    ...getTableColumns(journal),
+    sourceDate: sql<string | null>`json_extract(${proposals.payload}, '$.source.sourceDate')`,
+  }).from(journal).leftJoin(proposals, and(
+    eq(proposals.resultRef, journal.id),
+    eq(proposals.status, 'approved'),
+    eq(proposals.type, 'create_journal_entry'),
+    like(proposals.id, DRAFT_PREFIX + '%'),
+    sql`json_extract(${proposals.payload}, '$.approvedEntryDate') = ${journal.entryDate}`,
+  )).where(where).orderBy(desc(journal.entryDate));
+}
 
 export default async function journalRoutes(app: FastifyInstance) {
   app.get('/journal', async (req) => {
@@ -17,13 +34,16 @@ export default async function journalRoutes(app: FastifyInstance) {
       );
       if (hits.length === 0) return [];
       const ids = hits.map((h) => h.rowid);
+      if (!req.apiKey) return journalForOwner(inArray(sql`journal_entries.rowid`, ids)).all();
       const rows = db.all(
         sql`SELECT * FROM journal_entries WHERE rowid IN (${sql.join(ids, sql`, `)}) ORDER BY entry_date DESC`,
       );
       return rows;
     }
 
-    let rows = db.select().from(schema.journalEntries).orderBy(desc(schema.journalEntries.entryDate)).all();
+    let rows = req.apiKey
+      ? db.select().from(schema.journalEntries).orderBy(desc(schema.journalEntries.entryDate)).all()
+      : journalForOwner().all();
     if (from) rows = rows.filter((r) => r.entryDate >= Number(from));
     if (to) rows = rows.filter((r) => r.entryDate <= Number(to));
     return rows;
@@ -52,7 +72,9 @@ export default async function journalRoutes(app: FastifyInstance) {
   app.get('/journal/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const db = getDb();
-    const row = db.select().from(schema.journalEntries).where(eq(schema.journalEntries.id, id)).get();
+    const row = req.apiKey
+      ? db.select().from(schema.journalEntries).where(eq(schema.journalEntries.id, id)).get()
+      : journalForOwner(eq(schema.journalEntries.id, id)).get();
     if (!row) return reply.code(404).send({ error: 'not_found' });
     return row;
   });

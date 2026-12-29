@@ -62,7 +62,12 @@ export default async function proposalRoutes(app: FastifyInstance) {
         const resultRef = tx.transaction(() =>
           executeProposal(row.type as ProposalType, row.payload, row.conversationId, row.id, entryDate),
         );
-        decision = { status: 'approved', resultRef };
+        // Keep the date-only projection valid until the owner changes the
+        // journal timestamp. The original source date remains in history.
+        const journal = row.type === 'create_journal_entry' && entryDate !== undefined;
+        decision = { status: 'approved', resultRef, ...(journal ? {
+          payload: { ...(row.payload as object), approvedEntryDate: entryDate },
+        } : {}) };
       } catch (err) {
         const error = source ? 'draft_failed' : err instanceof Error ? err.message : String(err);
         decision = { status: 'failed', error };

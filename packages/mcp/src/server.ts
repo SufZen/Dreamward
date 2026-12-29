@@ -10,7 +10,7 @@
  * ========================================================================= */
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { DreamwardApiError, type DreamwardClient } from '@dreamward/client';
+import { DraftSubmissionError, DreamwardApiError, draftErrors, type DreamwardClient } from '@dreamward/client';
 import { agentDraftReceiptSchema, agentDraftSchema, type ApiKeyScope, RITUALS } from '@dreamward/shared';
 import { TOOLS, toolAccess, toolAnnotations } from './tools';
 
@@ -64,8 +64,11 @@ function registerDraftTool(server: McpServer, client: DreamwardClient): void {
     try {
       const receipt = agentDraftReceiptSchema.parse(await client.submitDraft(draft));
       return { content: [{ type: 'text', text: JSON.stringify(receipt) }] };
-    } catch {
-      return { isError: true, content: [{ type: 'text', text: 'Draft receipt unavailable. / לא התקבל אישור קליטה לטיוטה.' }] };
+    } catch (error) {
+      const text = error instanceof DraftSubmissionError
+        ? JSON.stringify({ error: error.code, message: draftErrors[error.code] })
+        : 'Draft receipt unavailable. / לא התקבל אישור קליטה לטיוטה.';
+      return { isError: true, content: [{ type: 'text', text }] };
     }
   });
 }

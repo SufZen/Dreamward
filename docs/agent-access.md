@@ -57,11 +57,15 @@ the same receipt, even after resolution. Different content under the same
 reference returns HTTP 409. Each key can have up to 100 pending drafts.
 New submissions at that limit return HTTP 429. Retries still return their
 original receipts within the request rate limit. Key rotation starts a new reference namespace.
+The MCP tool distinguishes `source_conflict`, `pending_limit` and
+`rate_limited` without returning the upstream response body.
 
 Review pending drafts under **Settings → AI agent access**. Approval creates
 one new journal entry for `insight` (noon on the source date in the
 approver’s local time zone), or a new
 unlinked action for `action`. Rejection leaves the book unchanged. Resolved
+insights keep their calendar date in the web journal across time zones
+unless the owner later changes the entry date. Resolved
 proposals remain in history. Revoking the key stops new requests and leaves
 existing pending items for the owner to decide. Before downgrading, resolve
 outstanding drafts and revoke the key. Older servers reject its `dwp_` prefix.
