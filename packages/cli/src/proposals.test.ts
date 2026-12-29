@@ -8,7 +8,7 @@ import { runSetup } from './setup';
 const config = { baseUrl: 'https://test.invalid', apiKey: 'dwp_private' };
 const me = { user: null, key: { name: 'private', scope: 'propose' }, server: { version: '0.9.1', schema: 8 } };
 const draft: AgentDraft = {
-  kind: 'insight', title: 'Private title', text: 'Private note', sourceRef: 'example_01', sourceDate: '2026-12-01',
+  kind: 'insight', title: 'Private title', text: 'Private note', sourceLabel: 'Sample reading', sourceRef: 'example_01', sourceDate: '2026-12-01',
 };
 const receipt = { id: 'draft-' + 'a'.repeat(64), received: true };
 

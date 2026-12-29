@@ -53,7 +53,7 @@ export function ProposalCard({
 
   const resolve = async (decision: typeof approve) => {
     try {
-      const res = await decision.mutateAsync(proposal.id);
+      const res = await decision.mutateAsync(proposal);
       // Failed approvals also leave the pending list.
       if (res.status === 'failed') toast(failedMessage, { tone: 'danger' });
       onResolved?.(res.status);
@@ -95,6 +95,7 @@ export function ProposalCard({
       {source && (
         <div className="mt-1.5 text-xs leading-relaxed text-fg-muted">
           {draft && <p>{he ? 'יעד לאחר אישור' : 'Destination on approval'} · {t(draft.destination)}</p>}
+          <p>{he ? 'המקור לפי הסוכן' : 'Source reported by agent'} · <bdi>{source.sourceLabel}</bdi></p>
           <p>{he ? 'מפתח הסוכן' : 'Agent key'} · <bdi>{source.agent}</bdi></p>
           <p>
             {proposal.type === 'create_journal_entry'

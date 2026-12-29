@@ -42,24 +42,30 @@ Send one JSON object per suggestion, for example
   "kind": "action",
   "title": "Test a short break",
   "text": "Try a five-minute walk after lunch.",
+  "sourceLabel": "Weekly planning session",
   "sourceRef": "sample-0001",
   "sourceDate": "2026-01-15"
 }
 ```
 
-Keep titles within 160 characters and text within 4,000. Use an opaque
+Keep titles within 160 characters and text within 4,000. Include a short
+source label (up to 120 characters) the owner can recognize. Use an opaque
 reference (8–80 letters, digits, underscores or hyphens) per suggestion
 and a calendar date. A successful submission returns only `id` and
 `received: true`. Retry with the same key, reference and content to get
 the same receipt, even after resolution. Different content under the same
-reference returns HTTP 409. Key rotation starts a new reference namespace.
+reference returns HTTP 409. Each key can have up to 100 pending drafts.
+New submissions at that limit return HTTP 429. Retries still return their
+original receipts within the request rate limit. Key rotation starts a new reference namespace.
 
 Review pending drafts under **Settings → AI agent access**. Approval creates
-one new journal entry for `insight` (source date at noon UTC), or a new
+one new journal entry for `insight` (noon on the source date in the
+approver’s local time zone), or a new
 unlinked action for `action`. Rejection leaves the book unchanged. Resolved
 proposals remain in history. Revoking the key stops new requests and leaves
 existing pending items for the owner to decide. Before downgrading, resolve
 outstanding drafts and revoke the key. Older servers reject its `dwp_` prefix.
+The separate queue state also prevents 0.9.1 from executing pending drafts.
 
 ## The audit trail
 

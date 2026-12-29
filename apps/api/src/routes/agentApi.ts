@@ -63,6 +63,7 @@ export default async function agentApiRoutes(app: FastifyInstance) {
     // Never propagate a snippet of a malformed document or database errors.
     errorHandler(error, req, reply) {
       const status = error.statusCode ?? 500;
+      if (status === 429) return reply.code(status).send({ error: 'rate_limited' });
       req.log.error({ status }, 'draft submission failed');
       return reply.code(status).send({ error: status >= 500 ? 'internal_error' : 'invalid_draft' });
     },
@@ -71,7 +72,8 @@ export default async function agentApiRoutes(app: FastifyInstance) {
     const parsed = agentDraftSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_draft' });
     const receipt = submitDraft(req.apiKey, parsed.data);
-    if (!receipt) return reply.code(409).send({ error: 'source_conflict' });
+    if (receipt === 'conflict') return reply.code(409).send({ error: 'source_conflict' });
+    if (receipt === 'full') return reply.code(429).send({ error: 'pending_limit' });
     return receipt;
   });
 

@@ -12,6 +12,7 @@ export interface AgentDraft {
   kind: 'insight' | 'action';
   title: string;
   text: string;
+  sourceLabel: string;
   sourceRef: string;
   sourceDate: string;
 }

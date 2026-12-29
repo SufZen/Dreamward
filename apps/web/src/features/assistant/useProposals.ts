@@ -19,8 +19,10 @@ export function usePendingCount() {
 
 export function usePendingAgentDrafts() {
   return useQuery({
-    ...pendingProposals,
-    select: (d) => d.items.filter((proposal) => proposal.source),
+    queryKey: ['proposals', 'external'],
+    queryFn: () => api.get<ProposalsResponse>('/proposals?source=external&status=pending'),
+    refetchInterval: 30_000,
+    select: (d) => d.items,
   });
 }
 
@@ -45,12 +47,15 @@ export function useResolveProposal() {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ['proposals'] });
   const approve = useMutation({
-    mutationFn: (id: string) => api.post<ProposalRow>(`/proposals/${id}/approve`),
+    mutationFn: ({ id, source }: ProposalRow) => api.post<ProposalRow>(`/proposals/${id}/approve`, source ? {
+      reviewedDraft: id,
+      offsetMinutes: -new Date(source.sourceDate + 'T12:00:00').getTimezoneOffset(),
+    } : undefined),
     onSuccess: () => invalidateAll(qc),
     onError: refresh,
   });
   const reject = useMutation({
-    mutationFn: (id: string) => api.post<ProposalRow>(`/proposals/${id}/reject`),
+    mutationFn: ({ id }: ProposalRow) => api.post<ProposalRow>(`/proposals/${id}/reject`),
     onSettled: refresh,
   });
   return { approve, reject };

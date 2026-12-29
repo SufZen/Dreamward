@@ -121,6 +121,7 @@ export function openApiDocument(): unknown {
         ...(op.propose ? {
           400: { description: 'Invalid draft' },
           409: { description: 'Same key and sourceRef submitted with different content' },
+          429: { description: 'Too many requests or 100 pending drafts for this key' },
         } : {}),
       },
     });

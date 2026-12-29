@@ -13,7 +13,8 @@ process.env.DREAMWARD_PASSWORD = 'synthetic-owner-password';
 
 const { buildServer } = await import('../server');
 const { getControlDb, controlSchema, closeControlDb } = await import('../db/control');
-const { provisionUser, closeAllUserDbs } = await import('../db/registry');
+const { schema } = await import('../db/client');
+const { provisionUser, closeAllUserDbs, openUserDb } = await import('../db/registry');
 const { TOKEN_PREFIX } = await import('../lib/apiKeys');
 
 let app: Awaited<ReturnType<typeof buildServer>>['app'];
@@ -25,12 +26,13 @@ const bearer = (t: string) => ({ authorization: 'Bearer ' + t });
 const submit = (t: string, payload: object) =>
   app.inject({ method: 'POST', url: '/api/v1/drafts', headers: bearer(t), payload });
 const list = async (cookie: string) =>
-  (await app.inject({ method: 'GET', url: '/api/proposals', headers: { cookie } })).json<{ items: ProposalRow[] }>().items;
+  (await app.inject({ method: 'GET', url: '/api/proposals?source=external&status=pending', headers: { cookie } })).json<{ items: ProposalRow[] }>().items;
 const decide = (cookie: string, id: string, decision: 'approve' | 'reject') =>
-  app.inject({ method: 'POST', url: '/api/proposals/' + id + '/' + decision, headers: { cookie } });
+  app.inject({ method: 'POST', url: '/api/proposals/' + id + '/' + decision, headers: { cookie },
+    payload: decision === 'approve' ? { reviewedDraft: id, offsetMinutes: 13 * 60 } : undefined });
 const fixture = {
   kind: 'insight', title: 'Synthetic insight', text: 'Private fixture <b>note</b>',
-  sourceRef: 'fixture-0001', sourceDate: '2024-02-29',
+  sourceLabel: 'Synthetic workshop', sourceRef: 'fixture-0001', sourceDate: '2024-02-29',
 };
 
 async function newKey(scope: ApiKeyScope) {
@@ -101,7 +103,7 @@ describe('external drafts', () => {
     for (const patch of [
       { kind: 'delete_action' }, { sourceDate: '2026-02-29' }, { status: 'approved' },
       { agent: 'Owner' }, { sourceRef: 'bad ref' }, { text: ' ' }, { title: 'x'.repeat(161) },
-      { text: 'x'.repeat(4001) }, { goalId: 'existing' },
+      { text: 'x'.repeat(4001) }, { goalId: 'existing' }, { sourceLabel: ' ' },
     ]) {
       const res = await submit(token, { ...fixture, ...patch });
       expect(res.statusCode).toBe(400);
@@ -119,9 +121,20 @@ describe('external drafts', () => {
     expect((await submit(token, fixture)).json()).toEqual(receipt);
     expect((await submit(token, { ...fixture, text: 'Different' })).statusCode).toBe(409);
     expect(await list(owner)).toMatchObject([{ id, status: 'pending', conversationId: null,
-      source: { agent: 'Agent A', sourceRef: fixture.sourceRef, sourceDate: fixture.sourceDate },
+      source: { agent: 'Agent A', sourceLabel: fixture.sourceLabel, sourceRef: fixture.sourceRef, sourceDate: fixture.sourceDate },
       payload: { title: fixture.title, bodyMarkdown: fixture.text } }]);
     expect(await list(other)).toEqual([]);
+    // The 0.9.1 approval handler executes only 'pending' rows. Stale owner
+    // clients must also be unable to approve without the new review UI.
+    const ownerId = getControlDb().select().from(controlSchema.apiKeys).where(eq(controlSchema.apiKeys.id, keyId)).get()!.userId;
+    const row = openUserDb(ownerId).db.select().from(schema.proposals).where(eq(schema.proposals.id, id)).get()!;
+    expect(row.status).toBe('draft_pending');
+    const clarity = await app.inject({ url: '/api/proposals?status=pending', headers: { cookie: owner } });
+    expect(clarity.json()).toEqual({ items: [], pendingCount: 0 });
+    for (const payload of [undefined, { reviewedDraft: id, offsetMinutes: 9999 }, { reviewedDraft: 'other', offsetMinutes: 0 }]) {
+      const stale = await app.inject({ method: 'POST', url: '/api/proposals/' + id + '/approve', headers: { cookie: owner }, payload });
+      expect(stale.statusCode).toBe(400);
+    }
     for (const decision of ['approve', 'reject'] as const) {
       const res = await app.inject({ method: 'POST', url: '/api/proposals/' + id + '/' + decision, headers: bearer(token) });
       expect(res.statusCode).toBe(401);
@@ -134,8 +147,10 @@ describe('external drafts', () => {
     expect((await decide(owner, id, 'reject')).statusCode).toBe(409);
     expect((await decide(owner, id, 'approve')).statusCode).toBe(409);
     expect((await submit(token, fixture)).json()).toEqual(receipt);
-    expect(await journal()).toMatchObject([{ id: approved.resultRef, title: fixture.title,
-      entryDate: Date.parse('2024-02-29T12:00:00Z'), bodyRichtext: expect.stringContaining('&lt;b&gt;note&lt;/b&gt;') }]);
+    const entries = await journal();
+    expect(entries).toMatchObject([{ id: approved.resultRef, title: fixture.title,
+      entryDate: Date.parse('2024-02-29T12:00:00+13:00'), bodyRichtext: expect.stringContaining('&lt;b&gt;note&lt;/b&gt;') }]);
+    expect(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Auckland' }).format(entries[0].entryDate)).toBe(fixture.sourceDate);
   });
 
   it('preserves rejections and retry receipts across restart, tracks an approved action', async () => {
@@ -158,7 +173,20 @@ describe('external drafts', () => {
     const audit = (await app.inject({ url: '/api/agent-activity', headers: { cookie: owner } })).json();
     expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ action: 'draft.create', status: 200 })]));
     for (const row of audit) expect(row).toMatchObject({ summary: null, priorState: null });
-    for (const secret of [token, fixture.text, fixture.title, fixture.sourceRef]) expect(JSON.stringify(audit).includes(secret)).toBe(false);
+    for (const secret of [token, fixture.text, fixture.title, fixture.sourceLabel, fixture.sourceRef]) expect(JSON.stringify(audit).includes(secret)).toBe(false);
+  });
+
+  it('limits pending drafts by key and preserves retries and owner decisions', async () => {
+    const key = await newKey('propose');
+    for (let n = 0; n < 100; n++) {
+      expect((await submit(key.token, { ...fixture, sourceRef: 'limited-' + n })).statusCode).toBe(200);
+    }
+    expect((await submit(key.token, fixture)).statusCode).toBe(429);
+    const retry = await submit(key.token, { ...fixture, sourceRef: 'limited-0' });
+    expect(retry.statusCode).toBe(200);
+    expect((await submit(token, { ...fixture, sourceRef: 'limited-0' })).statusCode).toBe(200);
+    expect((await decide(owner, retry.json().id, 'reject')).statusCode).toBe(200);
+    expect((await submit(key.token, fixture)).statusCode).toBe(200);
   });
 
   it('rejects mismatched key classes, unknown scopes and revoked keys independently', async () => {

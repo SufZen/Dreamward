@@ -253,6 +253,7 @@ export const agentDraftSchema = z.object({
   kind: z.enum(['insight', 'action']),
   title: z.string().trim().min(1).max(160),
   text: z.string().trim().min(1).max(4000),
+  sourceLabel: z.string().trim().min(1).max(120).describe('Short source description for the owner. Omit private links and identifiers.'),
   sourceRef: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).describe('Stable opaque reference for this suggestion. Reuse it on retry.'),
   sourceDate: z.string().date().describe('Date of the source in YYYY-MM-DD format.'),
 }).strict();
@@ -262,9 +263,14 @@ export const agentDraftReceiptSchema = z.object({
   received: z.literal(true),
 }).strict();
 export type AgentDraftReceipt = z.infer<typeof agentDraftReceiptSchema>;
+export const draftReviewSchema = z.object({
+  reviewedDraft: agentDraftReceiptSchema.shape.id,
+  // Local UTC offset at noon on the source date, including daylight saving.
+  offsetMinutes: z.number().int().min(-12 * 60).max(14 * 60),
+}).strict();
 
 export interface ProposalRow {
-  source?: { agent: string; sourceRef: string; sourceDate: string };
+  source?: { agent: string; sourceLabel: string; sourceRef: string; sourceDate: string };
   id: string;
   conversationId: string | null;
   type: ProposalType;
