@@ -12,7 +12,7 @@ import { useAreaLabel } from '@/features/book/hooks';
 import { useGoals, useGoalsProgress } from '@/features/goals/hooks';
 import { useActions, useCreateAction, type Action } from '@/features/actions/hooks';
 import { StepItem } from '@/features/actions/StepItem';
-import { useJournal, type JournalEntry } from '@/features/journal/hooks';
+import { journalStreak, useJournal, type JournalEntry } from '@/features/journal/hooks';
 import { BriefingCard } from '@/features/assistant/BriefingCard';
 import { ProposalCard } from '@/features/assistant/ProposalCard';
 import { useCurrentChapter, useLatestRatings } from '@/features/chapter/hooks';
@@ -21,20 +21,6 @@ import { reviewDue } from '@/features/review/lastReview';
 
 const DAY = 86_400_000;
 const startOfToday = () => new Date().setHours(0, 0, 0, 0);
-
-function journalStreak(dates: number[]): number {
-  if (!dates.length) return 0;
-  const days = new Set(dates.map((d) => Math.floor(d / DAY)));
-  const today = Math.floor(Date.now() / DAY);
-  if (!days.has(today) && !days.has(today - 1)) return 0;
-  let streak = 0;
-  let cursor = days.has(today) ? today : today - 1;
-  while (days.has(cursor)) {
-    streak++;
-    cursor--;
-  }
-  return streak;
-}
 
 function greeting(he: boolean) {
   const h = new Date().getHours();

@@ -12,6 +12,18 @@ export interface JournalEntry {
   updatedAt: number;
 }
 
+/** Count the same calendar days that the journal displays, including on
+ * short and long days at daylight-saving transitions. */
+export function journalStreak(dates: number[], now = Date.now()): number {
+  const day = (ms: number) => Math.floor((ms - new Date(ms).getTimezoneOffset() * 60_000) / 86_400_000);
+  const days = new Set(dates.map(day));
+  const today = day(now);
+  let cursor = days.has(today) ? today : today - 1;
+  let streak = 0;
+  while (days.has(cursor--)) streak++;
+  return streak;
+}
+
 // A date-only source keeps the same day in the journal, streak and search
 // even if the viewer changes time zones. Ordinary timestamps stay local.
 function localJournalDay(entry: JournalEntry): JournalEntry {
