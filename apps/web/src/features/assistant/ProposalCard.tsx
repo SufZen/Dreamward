@@ -1,10 +1,13 @@
-import { useId, useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 import { Bot, Check, X, ChevronDown, Sparkles, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
 import { draftEditSchema, proposalPayloadSchemas, type DraftEdit, type ProposalRow, type ProposalType } from '@dreamward/shared';
 import { Button, Input, Textarea, cn, toast } from '@dreamward/design-system';
 import { ApiError } from '@/lib/api';
 import { useLang } from '@/lib/lang';
 import { useResolveProposal } from './useProposals';
+
+// Only the connection center keeps edits across panel changes. Never persist draft text.
+export const InboxEdits = createContext<Map<string, DraftEdit> | null>(null);
 
 const TYPE_LABEL: Record<ProposalType, { he: string; en: string }> = {
   create_goal: { he: 'מטרה חדשה', en: 'New goal' },
@@ -46,7 +49,13 @@ export function ProposalCard({
   const proposal = approve.data ?? reject.data ?? initial;
   const { source } = proposal;
   const draft = source ? draftPreview(proposal) : undefined;
-  const [edit, setEdit] = useState<DraftEdit>();
+  const edits = useContext(InboxEdits);
+  const [edit, setLocalEdit] = useState(() => edits?.get(initial.id));
+  const setEdit = (next: DraftEdit | undefined) => {
+    if (next) edits?.set(initial.id, next);
+    else edits?.delete(initial.id);
+    setLocalEdit(next);
+  };
   const [expanded, setExpanded] = useState(false);
   const busy = approve.isPending || reject.isPending;
   const label = TYPE_LABEL[proposal.type]?.[lang] ?? proposal.type;
@@ -57,6 +66,7 @@ export function ProposalCard({
       const res = decision === 'approve'
         ? await approve.mutateAsync({ ...proposal, edit })
         : await reject.mutateAsync(proposal);
+      edits?.delete(initial.id);
       // Failed approvals also leave the pending list.
       if (res.status === 'failed') toast(failedMessage, { tone: 'danger' });
       onResolved?.(res.status);

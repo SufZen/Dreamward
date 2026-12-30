@@ -21,11 +21,15 @@ export async function testProvider(provider: ProviderConfig): Promise<TestResult
 
   // 1) basic completion
   try {
-    await chatOnce(provider, {
+    const { content, finishReason } = await chatOnce(provider, {
       messages: [{ role: 'user', content: 'Reply with the single word: ok' }],
       maxTokens: 5,
       signal: AbortSignal.timeout(10_000),
     });
+    // A stream can fail or end early after returning HTTP 200 and partial text.
+    if (!content.trim() || finishReason === 'error' || (provider.kind === 'openai-codex' && finishReason !== 'stop')) {
+      throw new LlmError('Provider did not complete the test');
+    }
   } catch (err) {
     return {
       ok: false,

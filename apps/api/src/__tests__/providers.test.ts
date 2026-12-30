@@ -23,6 +23,7 @@ const { closeAllUserDbs, runAsUser } = await import('../db/registry');
 const { getDb, schema } = await import('../db/client');
 const { adapterFor } = await import('../llm/adapters');
 const { chatOnce } = await import('../llm/dispatch');
+const { testProvider } = await import('../llm/test');
 
 let app: Awaited<ReturnType<typeof buildServer>>['app'];
 let cookie: string;
@@ -173,6 +174,29 @@ describe('kind-managed providers', () => {
   it('knows Codex has native tools (no generic probe)', () => {
     expect(adapterFor('openai-codex')).toMatchObject({ nativeTools: true, probeTools: false, userBaseUrl: false });
     expect(adapterFor('openai-compat')).toMatchObject({ probeTools: true, userBaseUrl: true });
+  });
+
+  it.each([
+    ['response.failed', 'partial answer', false],
+    ['response.incomplete', 'partial answer', false],
+    ['response.completed', ' ', false],
+    ['response.completed', 'ok', true],
+  ] as const)('requires a usable completion for a provider test (%s, %s)', async (type, delta, ok) => {
+    const frames = [{ type: 'response.output_text.delta', delta }, { type }];
+    const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(frames.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join('')),
+    );
+    try {
+      const result = await runAsUser(1, 'admin', () => testProvider({
+        id: 'fixture', name: 'Fixture', kind: 'openai-codex', baseUrl: fakeUrl, apiKey: null,
+        model: 'fixture', toolsMode: 'auto', toolsDetected: null, contextLength: null,
+        oauthJson: JSON.stringify({ expiresAt: Date.now() + 120_000 }),
+      }));
+      expect(result).toMatchObject({ ok, toolsDetected: ok ? true : null });
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      send.mockRestore();
+    }
   });
 
   it('checks the selection again before retrying the experimental adapter', async () => {

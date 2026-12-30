@@ -1,12 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Bot, Cable, Inbox, Notebook, Sparkles } from 'lucide-react';
 import { Button, Card, cn } from '@dreamward/design-system';
+import type { DraftEdit } from '@dreamward/shared';
 import { api } from '@/lib/api';
 import { isDesktop } from '@/lib/desktop';
 import { useLang } from '@/lib/lang';
 import { useMe } from '@/features/auth/useAuth';
+import { InboxEdits } from '@/features/assistant/ProposalCard';
 import { AiSettings } from './AiSettings';
 import { ApiKeysSettings } from './ApiKeysSettings';
 import { RoutinesSettings } from './RoutinesSettings';
@@ -42,6 +44,8 @@ export function ConnectionCenter() {
   const [params] = useSearchParams();
   const location = useLocation();
   const { data: me } = useMe();
+  // Preserve only unsaved edits for this account. Leaving the panel clears one-time keys.
+  const edits = useMemo(() => new Map<string, DraftEdit>(), [me?.id]);
   const providers = useProviders();
   const active = providers.data?.find((p) => p.isActive);
   const off = useDeactivateProvider();
@@ -121,7 +125,7 @@ export function ConnectionCenter() {
         )}
       </Card>
       {current === 'clarity' && <><AiSettings /><RoutinesSettings /></>}
-      {external && <ApiKeysSettings />}
+      {external && <InboxEdits.Provider key={me?.id} value={edits}><ApiKeysSettings /></InboxEdits.Provider>}
     </section>
   );
 }
