@@ -4,6 +4,7 @@ import { Button, Dialog, Textarea } from '@dreamward/design-system';
 import { useLang } from '@/lib/lang';
 import { useAssistantStore } from '@/features/assistant/store';
 import type { Lesson } from './content';
+import { useDialogTrigger } from './useDialogTrigger';
 import { DreamwardCompanion, type CompanionMode } from './companion/DreamwardCompanion';
 
 export function Question({ lesson, mode, guiding, demo }: {
@@ -11,6 +12,8 @@ export function Question({ lesson, mode, guiding, demo }: {
 }) {
   const he = useLang().lang === 'he';
   const [example, setExample] = useState(false);
+  const chatOpen = useAssistantStore(s => s.open && s.journey?.day === lesson.day);
+  const trigger = useDialogTrigger(!demo && chatOpen);
   const open = () => {
     if (demo) {
       setExample(!example);
@@ -32,7 +35,7 @@ export function Question({ lesson, mode, guiding, demo }: {
         <div>
           <h2 className="text-xl font-medium leading-snug sm:text-2xl">{lesson.question}</h2>
           {(!demo || lesson.dialogue) && <button className="mt-1 inline-flex min-h-10 items-center gap-2 rounded-md text-sm text-fg-muted hover:text-foreground"
-            onClick={open} aria-expanded={demo ? example : undefined} aria-haspopup={demo ? undefined : 'dialog'}>
+            ref={trigger} onClick={open} aria-expanded={demo ? example : undefined} aria-haspopup={demo ? undefined : 'dialog'}>
             {mode !== 'hidden' && <span aria-hidden className="absolute start-0 top-1/2 h-[76px] w-[76px] -translate-y-1/2 rounded-full" />}
             <MessageCircle size={16} />{label}
           </button>}

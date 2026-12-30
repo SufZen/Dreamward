@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { useLang } from '@/lib/lang';
 import type { Lesson } from './content';
 import { useBookCheck } from './useBookCheck';
+import { useDialogTrigger } from './useDialogTrigger';
 import { useMe } from '@/features/auth/useAuth';
 
 const selectStyle = 'block mt-1 w-full min-w-0 rounded-md bg-surface px-3 py-2 text-sm text-foreground border border-border-strong';
@@ -213,6 +214,7 @@ export function Practice({ lesson }: { lesson: Lesson }) {
   const he = lang === 'he';
   const { day } = lesson;
   const [editing, setEditing] = useState(false);
+  const trigger = useDialogTrigger(editing);
   const [saved, setSaved] = useState('');
   const account = useBookCheck();
   const label = day === 21 ? (he ? 'בחירת המשך' : 'Choose next steps') :
@@ -221,7 +223,7 @@ export function Practice({ lesson }: { lesson: Lesson }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" size="lg" loading={account.checking} onClick={async () => {
+        <Button ref={trigger} aria-haspopup="dialog" variant="secondary" size="lg" loading={account.checking} onClick={async () => {
           if (await account.check()) setEditing(true);
         }}><PenLine size={16} />
           {saved ? (he ? 'תרגול נוסף' : 'Another attempt') : label}
