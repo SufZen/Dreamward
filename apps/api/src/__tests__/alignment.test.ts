@@ -17,6 +17,7 @@ const { buildServer } = await import('../server');
 const { getControlDb, controlSchema, closeControlDb } = await import('../db/control');
 const { schema } = await import('../db/client');
 const { provisionUser, closeAllUserDbs, openUserDb } = await import('../db/registry');
+const { exportAccount, importAccount } = await import('../services/portability');
 let app: Awaited<ReturnType<typeof buildServer>>['app'];
 let owner: string, other: string, token: string, keyId: number;
 let selection: AlignmentSelection;
@@ -25,9 +26,13 @@ const minimal: AlignmentSelection = {
 };
 const bearer = (t: string) => ({ authorization: 'Bearer ' + t });
 const get = (path: string, t = token) => app.inject({ url: '/api/v1' + path, headers: bearer(t) });
-const create = (cookie: string, selection?: unknown, scope = 'alignment') => app.inject({
-  method: 'POST', url: '/api/api-keys', headers: { cookie }, payload: { name: 'private-key-name', scope, selection },
+const sessions = new Map<string, string>();
+const create = (cookie: string, selection?: unknown, scope = 'alignment', bookSession = sessions.get(cookie)) => app.inject({
+  method: 'POST', url: '/api/api-keys', headers: { cookie },
+  payload: { name: 'private-key-name', scope, selection, bookSession: selection ? bookSession : undefined },
 });
+const optionsFor = async (cookie: string) =>
+  (await app.inject({ url: '/api/api-keys/alignment-options', headers: { cookie } })).json<AlignmentOptions>();
 const revoke = (cookie: string, id: number) =>
   app.inject({ method: 'DELETE', url: '/api/api-keys/' + id, headers: { cookie } });
 
@@ -89,7 +94,9 @@ beforeAll(async () => {
   user.update(schema.lifeVisionPrompts).set({ answerRichtext: '<p>A sunny day</p>' })
     .where(eq(schema.lifeVisionPrompts.id, 'ideal_day')).run();
 
-  const options = (await app.inject({ url: '/api/api-keys/alignment-options', headers: { cookie: owner } })).json<AlignmentOptions>();
+  const options = await optionsFor(owner);
+  sessions.set(owner, options.bookSession);
+  sessions.set(other, (await optionsFor(other)).bookSession);
   expect(options.actions.map((a) => a.id).sort()).toEqual(['a', 'b', 'hidden']);
   const preview = await app.inject({ url: '/api/api-keys/alignment-board/board', headers: { cookie: owner } });
   expect(preview.body).not.toContain('private');
@@ -220,5 +227,33 @@ describe('owner-selected read access', () => {
       getControlDb().update(controlSchema.apiKeys).set(patch).where(eq(controlSchema.apiKeys.id, otherKey.key.id)).run();
       expect((await get('/whoami', otherKey.token)).statusCode).toBe(401);
     }
+  });
+
+  it('expires all selections and open pickers before a replacement book can reuse their IDs', async () => {
+    const a = (await create(owner, minimal)).json();
+    const b = (await create(owner, { ...minimal, visionIds: ['ideal_day'] })).json();
+    const unaffected = (await create(other, minimal)).json();
+    const proposals = (await create(owner, undefined, 'propose')).json();
+    expect((await create(owner, minimal, 'alignment', sessions.get(other))).statusCode).toBe(400);
+    expect(() => importAccount(1, new Uint8Array())).toThrow();
+    expect((await get('/alignment', a.token)).json().goals[0].id).toBe('g');
+    expect((await get('/alignment', b.token)).json().visions[0].text).toBe('A sunny day');
+
+    openUserDb(2).db.update(schema.lifeVisionPrompts).set({ answerRichtext: 'Different book' })
+      .where(eq(schema.lifeVisionPrompts.id, 'ideal_day')).run();
+    importAccount(1, exportAccount(2, null).zip);
+    for (const issued of [a, b]) {
+      for (const path of ['/whoami', '/alignment', '/alignment/board']) expect((await get(path, issued.token)).statusCode).toBe(401);
+      const row = getControlDb().select().from(controlSchema.apiKeys).where(eq(controlSchema.apiKeys.id, issued.key.id)).get();
+      expect(row).toMatchObject({ revokedAt: expect.any(Number), alignmentSelection: null });
+    }
+    expect((await get('/alignment', unaffected.token)).statusCode).toBe(200);
+    expect((await get('/whoami', proposals.token)).statusCode).toBe(200);
+    expect((await create(owner, minimal)).statusCode).toBe(400);
+    const fresh = (await optionsFor(owner)).bookSession;
+    const replacement = (await create(owner, b.key.selection, 'alignment', fresh)).json();
+    expect((await get('/alignment', replacement.token)).json()).toMatchObject({
+      goals: [{ title: 'Second account' }], visions: [{ text: 'Different book' }],
+    });
   });
 });

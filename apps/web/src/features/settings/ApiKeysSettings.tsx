@@ -87,7 +87,7 @@ export function ApiKeysSettings() {
   const [showActivity, setShowActivity] = useState(false);
 
   const create = useMutation({
-    mutationFn: (vars: { name: string; scope: ApiKeyScope; selection?: AlignmentSelection }) =>
+    mutationFn: (vars: { name: string; scope: ApiKeyScope; selection?: AlignmentSelection; bookSession?: string }) =>
       api.post<{ token: string; key: ApiKeyPublic }>('/api-keys', vars),
     onSuccess: (res) => {
       setIssued(res);
@@ -183,7 +183,7 @@ export function ApiKeysSettings() {
       </p>
       {scope === 'alignment' && !!name.trim() && <AlignmentPicker key={me?.id}
         disabled={!name.trim() || create.isPending}
-        onCreate={(selection) => create.mutate({ name: name.trim(), scope, selection })} />}
+        onCreate={(selection, bookSession) => create.mutate({ name: name.trim(), scope, selection, bookSession })} />}
       {create.isError && <p role="alert" className="text-sm text-danger">{he ? 'יצירת המפתח נכשלה.' : 'Could not create the key.'}</p>}
       {revoke.isError && <p role="alert" className="text-sm text-danger">{he ? 'ביטול המפתח נכשל.' : 'Could not revoke the key.'}</p>}
 

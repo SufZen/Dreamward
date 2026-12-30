@@ -101,9 +101,10 @@ await r.close();
 
 // Restricted profile on the same account after the full digest was read.
 const selection = { chapterId: JSON.parse(text(chapter)).id, sectionIds: [], visionIds: [], goalIds: [], actions: [], board: null };
+const { bookSession } = await (await fetch(`${base}/api/api-keys/alignment-options`, { headers: { cookie } })).json();
 const issued = await fetch(`${base}/api/api-keys`, {
   method: 'POST', headers: { cookie, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ name: 'e2e-selection', scope: 'alignment', selection }),
+  body: JSON.stringify({ name: 'e2e-selection', scope: 'alignment', selection, bookSession }),
 });
 assert.equal(issued.status, 200);
 const { token, key } = await issued.json();

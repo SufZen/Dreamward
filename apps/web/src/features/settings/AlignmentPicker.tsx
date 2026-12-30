@@ -13,25 +13,35 @@ const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((v) 
 
 export function AlignmentPicker({ saved, onCreate, disabled }: {
   saved?: AlignmentSelection;
-  onCreate?: (selection: AlignmentSelection) => void;
+  onCreate?: (selection: AlignmentSelection, bookSession: string) => void;
   disabled?: boolean;
 }) {
   const { lang } = useLang();
   const he = lang === 'he';
   const { data: me } = useMe();
-  const [selection, setSelection] = useState(saved ?? empty);
-  const [boardId, setBoardId] = useState(saved?.board?.id ?? '');
   const { data, isError } = useQuery({
     queryKey: ['alignment-options', me?.id], enabled: !!me, gcTime: 0, staleTime: 0,
     queryFn: () => api.get<AlignmentOptions>('/api-keys/alignment-options'),
   });
+  if (isError) return <p role="alert">{he ? 'לא ניתן לטעון את הבחירה.' : 'Could not load selection.'}</p>;
+  if (!data) return <p role="status">{he ? 'בטעינה…' : 'Loading…'}</p>;
+  return <SelectionForm key={data.bookSession} data={data} saved={saved} onCreate={onCreate} disabled={disabled} />;
+}
+
+function SelectionForm({ data, saved, onCreate, disabled }: {
+  data: AlignmentOptions;
+  saved?: AlignmentSelection;
+  onCreate?: (selection: AlignmentSelection, bookSession: string) => void;
+  disabled?: boolean;
+}) {
+  const he = useLang().lang === 'he';
+  const [selection, setSelection] = useState(saved ?? empty);
+  const [boardId, setBoardId] = useState(saved?.board?.id ?? '');
   const preview = useQuery({
-    queryKey: ['alignment-preview', me?.id, boardId], enabled: !!me && !!boardId, gcTime: 0, staleTime: 0,
+    queryKey: ['alignment-preview', data.bookSession, boardId], enabled: !!boardId, gcTime: 0, staleTime: 0,
     queryFn: () => api.get<BoardPreview>('/api-keys/alignment-board/' + encodeURIComponent(boardId)),
     retry: false,
   });
-  if (isError) return <p role="alert">{he ? 'לא ניתן לטעון את הבחירה.' : 'Could not load selection.'}</p>;
-  if (!data) return <p role="status">{he ? 'בטעינה…' : 'Loading…'}</p>;
 
   const board = preview.data?.board;
   const revision = preview.data?.revision;
@@ -115,7 +125,7 @@ export function AlignmentPicker({ saved, onCreate, disabled }: {
               () => setSelection({ ...selection, board: matches ? null : { id: boardId, revision } }))}
           </div> : <p role="status">{he ? 'בטעינה…' : 'Loading…'}</p>)}
       </div>}
-      {!saved && <Button disabled={disabled || !valid} onClick={() => onCreate?.(selection)}>
+      {!saved && <Button disabled={disabled || !valid} onClick={() => onCreate?.(selection, data.bookSession)}>
         {he ? 'יצירת מפתח לבחירה בלבד' : 'Create selected access key'}
       </Button>}
     </fieldset>

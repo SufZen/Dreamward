@@ -28,6 +28,7 @@ export type AlignmentSelection = z.infer<typeof alignmentSelectionSchema>;
 const named = z.object({ id, title: z.string() });
 const section = z.object({ id, categoryId: id, sectionType: z.enum(['vision', 'identity']) });
 export const alignmentOptionsSchema = z.object({
+  bookSession: z.string().uuid(),
   chapter: named.nullable(),
   sections: z.array(section.extend({ labelEn: z.string(), labelHe: z.string() })),
   visions: z.array(z.object({ id, labelEn: z.string(), labelHe: z.string() })),

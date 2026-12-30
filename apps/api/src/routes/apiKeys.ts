@@ -16,6 +16,7 @@ import { alignmentOptions, previewBoard, validSelection } from '../services/alig
 const createKeySchema = z.object({
   name: z.string().min(1).max(80),
   scope: apiKeyScopeSchema.default('read'),
+  bookSession: z.string().uuid().optional(),
   selection: alignmentSelectionSchema.optional(),
 }).strict().refine((key) => (key.scope === 'alignment') === !!key.selection);
 
@@ -60,7 +61,9 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
     const parsed = createKeySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'bad_request' });
     const { selection } = parsed.data;
-    if (selection && !validSelection(selection)) return reply.code(400).send({ error: 'invalid_selection' });
+    if (selection && !validSelection(selection, parsed.data.bookSession)) {
+      return reply.code(400).send({ error: 'invalid_selection' });
+    }
     const uid = getUid();
     const token = generateApiKey(parsed.data.scope);
     const db = getControlDb();

@@ -2,8 +2,10 @@
 
 ## What the owner grants
 
-A key belongs to one account. The owner names a connection and explicitly
-checks items in **Settings → AI agent access → Selected records only**.
+A key belongs to one account. Open **Settings → AI agent access**. In builds
+with the connection center, use **Settings → AI connections → Own agent**
+or **REST API** to show **AI agent access**. Name the connection, choose
+**Selected records only** and check individual items.
 Nothing is checked initially. A selection needs at least one eligible record
 or board. Use a separate key per agent. The owner can inspect the selection
 and revoke it. Replacing a key does **not** revoke its predecessor.
@@ -61,6 +63,14 @@ overview, cached briefings, full progress, journal, memory and proposals.
 Responses use `private, no-store`. Revocation clears the grant. It stops new
 requests even on a running MCP process. It cannot recall a prior response,
 a client-side transcript, an in-flight request or an exported file.
+
+**Replacing a book.** An import can reuse IDs for different answers. After
+validation and backup, the app and the admin import command revoke that
+account's selected keys before replacing any files. If the swap fails, those
+keys stay revoked. Other scopes stay active, including whole-book keys.
+Review and revoke unwanted access before importing. Reload any open picker
+and choose again. The owner form is bound to the open book, so submitting
+an old form after a replacement or restart cannot issue a key.
 
 ## Daily choice and weekly review
 

@@ -5,7 +5,7 @@ import {
   type AlignmentSelection, type BoardPreview,
 } from '@dreamward/shared';
 import { stripHtml } from '../agent/text';
-import { getDb, schema } from '../db/client';
+import { getDb, getDbContext, schema } from '../db/client';
 import { activeFramework } from '../lib/framework';
 import { rollupProgress } from './progress';
 
@@ -23,6 +23,7 @@ export function alignmentOptions() {
   const db = getDb();
   const labels = new Map<string, string>(activeFramework().structure.visionPrompts.map((p) => [p.id, p.en]));
   return alignmentOptionsSchema.parse({
+    bookSession: getDbContext().bookSession,
     chapter: db.select({ id: lifeChapters.id, title: lifeChapters.title }).from(lifeChapters)
       .where(eq(lifeChapters.status, 'active')).get() ?? null,
     sections: db.select({
@@ -40,7 +41,8 @@ export function alignmentOptions() {
   });
 }
 
-export function validSelection(s: AlignmentSelection): boolean {
+export function validSelection(s: AlignmentSelection, bookSession: string | undefined): boolean {
+  if (bookSession !== getDbContext().bookSession) return false;
   const options = alignmentOptions();
   return (!s.chapterId || s.chapterId === options.chapter?.id) &&
     s.sectionIds.every((id) => options.sections.some((item) => item.id === id)) &&

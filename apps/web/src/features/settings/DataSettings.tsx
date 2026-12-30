@@ -64,8 +64,8 @@ export function DataSettings() {
         <span className="text-sm font-medium">{he ? 'ייבוא ספר מקובץ ייצוא' : 'Import a book from an export'}</span>
         <p className="text-xs text-fg-muted">
           {he
-            ? 'הייבוא מחליף את הספר הנוכחי. הספר הנוכחי לא נמחק — הוא נשמר בתיקיית הגיבויים של השרת.'
-            : 'Importing replaces your current book. Your current book is not deleted — it is kept in the server’s backup folder.'}
+            ? 'הספר הנוכחי יישמר בגיבוי. לפני החלפתו יבוטלו מפתחות הגישה לפריטים נבחרים, גם אם ההחלפה תיכשל בהמשך. שאר המפתחות יישארו פעילים. בדקו את ההרשאות שלהם לפני הייבוא.'
+            : 'Your current book will be backed up. Selected access keys are revoked before replacement, even if it later fails. Other keys stay active. Review their permissions before importing.'}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <input

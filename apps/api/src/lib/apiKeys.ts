@@ -6,7 +6,7 @@
  * the unique index on token_hash. The raw token is shown exactly once.
  * ========================================================================= */
 import { createHash, randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { alignmentSelectionSchema, apiKeyScopeSchema, type AlignmentSelection, type ApiKeyScope } from '@dreamward/shared';
 import { getControlDb, controlSchema } from '../db/control';
 
@@ -48,6 +48,15 @@ export function hashApiKey(token: string): string {
 
 export function displayPrefix(token: string): string {
   return token.slice(0, PREFIX_DISPLAY_LEN);
+}
+
+/** Selection IDs are meaningful only in the book the owner reviewed. */
+export function revokeBookSelections(uid: number): void {
+  const { apiKeys } = controlSchema;
+  getControlDb().update(apiKeys)
+    .set({ revokedAt: Date.now(), alignmentSelection: null })
+    .where(and(eq(apiKeys.userId, uid), eq(apiKeys.scope, 'alignment'), isNull(apiKeys.revokedAt)))
+    .run();
 }
 
 /**

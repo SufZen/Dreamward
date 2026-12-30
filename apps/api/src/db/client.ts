@@ -22,6 +22,7 @@ export interface DbHandle {
 export interface DbContext extends DbHandle {
   uid: number;
   role: Role;
+  bookSession: string;
   /** users/<uid> directory — assets live under <userDataRoot>/assets */
   userDataRoot: string;
 }
