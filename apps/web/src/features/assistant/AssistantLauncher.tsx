@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useLocation, useMatch } from 'react-router-dom';
 import { ClarityAvatar, cn } from '@dreamward/design-system';
 import { useLang } from '@/lib/lang';
 import { useAssistantStore } from './store';
@@ -5,6 +7,21 @@ import { usePendingCount } from './useProposals';
 import { AssistantPanel } from './AssistantPanel';
 
 export function AssistantLauncher() {
+  const { key } = useLocation();
+  const { journey, close } = useAssistantStore();
+  const inJourney = !!useMatch('/journey');
+
+  // A draft belongs to one lesson. Also clear the store when the signed-in shell unmounts.
+  useEffect(() => () => close(), [close]);
+  useEffect(() => {
+    if (inJourney) return () => close();
+  }, [inJourney, key, close]);
+
+  if (inJourney || journey) return inJourney && journey ? <AssistantPanel /> : null;
+  return <StandardLauncher />;
+}
+
+function StandardLauncher() {
   const { lang } = useLang();
   const { open, openPanel } = useAssistantStore();
   const { data: pending } = usePendingCount();

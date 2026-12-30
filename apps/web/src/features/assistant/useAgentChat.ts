@@ -11,6 +11,7 @@ export interface UiMessage {
   proposals: ProposalRow[];
   tools: string[];
   streaming?: boolean;
+  interruption?: 'cancelled' | 'error';
 }
 
 interface ConversationDetail {
@@ -23,12 +24,16 @@ interface ConversationDetail {
 let localId = 0;
 const nextId = () => `ui_${++localId}`;
 
-export function useAgentChat(initialConversationId: string | null) {
+export function useAgentChat(initialConversationId: string | null, journey = false) {
   const qc = useQueryClient();
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (journey) return () => abortRef.current?.abort();
+  }, [journey]);
 
   // load an existing conversation's history
   useEffect(() => {
@@ -84,6 +89,7 @@ export function useAgentChat(initialConversationId: string | null) {
       ]);
 
       let invalidated = false;
+      let finished = false;
       try {
         for await (const ev of streamAgentChat({ conversationId, message: text, pageContext }, ac.signal)) {
           switch (ev.type) {
@@ -111,10 +117,12 @@ export function useAgentChat(initialConversationId: string | null) {
               break;
             case 'error':
               patchLastAssistant((m) => {
-                m.content += `\n\n⚠️ ${ev.message}`;
+                if (journey) m.interruption = 'error';
+                else m.content += `\n\n⚠️ ${ev.message}`;
               });
               break;
             case 'done':
+              finished = true;
               break;
           }
         }
@@ -123,13 +131,14 @@ export function useAgentChat(initialConversationId: string | null) {
       } finally {
         patchLastAssistant((m) => {
           m.streaming = false;
+          if (journey && !finished) m.interruption = ac.signal.aborted ? 'cancelled' : 'error';
         });
         setStreaming(false);
         abortRef.current = null;
         qc.invalidateQueries({ queryKey: ['agent-conversations'] });
       }
     },
-    [conversationId, streaming, patchLastAssistant, qc],
+    [conversationId, streaming, patchLastAssistant, qc, journey],
   );
 
   const stop = useCallback(() => abortRef.current?.abort(), []);

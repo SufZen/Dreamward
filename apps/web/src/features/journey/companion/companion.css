@@ -1,0 +1,49 @@
+.dw-companion {
+  flex: none;
+  color: var(--rz-fg);
+  transform: scaleX(var(--rz-inline-dir, 1));
+}
+
+.dw-companion-core, .dw-companion-trail {
+  transform-origin: 50% 50%;
+}
+
+.dw-companion[data-state="guiding"] .dw-companion-core {
+  transform: translate(6px, -6px) rotate(27deg);
+}
+
+.dw-companion[data-state="thinking"] .dw-companion-core {
+  transform: scale(.83);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) .dw-companion[data-mode="animated"] :is(path, circle, .dw-companion-core) {
+    transition-property: d, cx, cy, transform;
+    transition-duration: var(--rz-dur-slow);
+    transition-timing-function: var(--rz-ease-standard);
+  }
+
+  html:not([data-motion="reduced"]) .dw-companion[data-mode="animated"][data-state="listening"] .dw-companion-body {
+    animation: dw-companion-float 4s var(--rz-ease-in-out);
+  }
+
+  html:not([data-motion="reduced"]) .dw-companion[data-mode="animated"][data-state="thinking"] .dw-companion-trail {
+    animation: dw-companion-fold 2.8s var(--rz-ease-in-out) infinite;
+  }
+
+  html:not([data-motion="reduced"]) .dw-companion[data-mode="animated"][data-state="guiding"] .dw-companion-trail {
+    animation: dw-companion-unfold var(--rz-dur-slow) var(--rz-ease-out);
+  }
+}
+
+@keyframes dw-companion-float {
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes dw-companion-fold {
+  50% { transform: rotate(32deg) scale(.91); }
+}
+
+@keyframes dw-companion-unfold {
+  from { opacity: .45; transform: scale(.87); }
+}

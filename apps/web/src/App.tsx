@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { AppShell } from '@/components/layout/AppShell';
@@ -13,6 +13,8 @@ const lazyNamed = <K extends string>(loader: () => Promise<Record<K, React.Compo
 
 const ReviewPage = lazyNamed(() => import('@/features/review/ReviewPage'), 'ReviewPage');
 const TodayPage = lazyNamed(() => import('@/features/today/TodayPage'), 'TodayPage');
+const JourneyPage = lazyNamed(() => import('@/features/journey/JourneyPage'), 'JourneyPage');
+const JourneyDemo = lazyNamed(() => import('@/features/journey/JourneyPage'), 'JourneyDemo');
 const CategoryPage = lazyNamed(() => import('@/features/book/CategoryPage'), 'CategoryPage');
 const BookHubPage = lazyNamed(() => import('@/features/book/BookHubPage'), 'BookHubPage');
 const ContentBlockPage = lazyNamed(() => import('@/features/book/ContentBlockPage'), 'ContentBlockPage');
@@ -47,9 +49,12 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
 function ShellRoutes() {
   return (
     <Routes>
+      {/* Presentation mode keeps account details, navigation and chat off the projector. */}
+      <Route path="journey/demo" element={<Suspense fallback={<Loading />}><JourneyDemo /></Suspense>} />
       {/* AppShell wraps a <Suspense> around the Outlet, so lazy pages stream in. */}
       <Route element={<AppShell />}>
         <Route index element={<TodayPage />} />
+        <Route path="journey" element={<JourneyPage />} />
         <Route path="chapter" element={<ChapterPage />} />
         <Route path="review" element={<ReviewPage />} />
         <Route path="ikigai" element={<IkigaiPage />} />
