@@ -102,19 +102,20 @@ fetch_deploy_files() { # refresh compose/Caddyfile/ctl for a version (keeps .env
 }
 
 warn_recovery() {
+  warn "Block inbound and outbound traffic and pause external jobs before recovery."
   warn "Data recovery will leave api and web stopped. Operator verification and a manual restart are required."
 }
 
 restore_offline() {
   $DC stop api web || die "Could not stop api and web. Restore cancelled."
-  $DC run --rm --no-deps api node dist/scripts/admin.js restore "$@" --yes ||
+  $DC run --rm --no-deps --pull never api node dist/scripts/admin.js restore "$@" --yes ||
     die "Restore failed. Keep api and web stopped. Check the current recovery image and backup before retrying."
 }
 
 recovery_instructions() {
-  warn "Keep ingress disabled. Run docker compose run --rm --no-deps api node dist/scripts/admin.js verify."
-  warn "Review keys, accounts and invites in isolation. Reapply revocations before reconnecting. See docs/backup-restore.md."
-  info "After review, start the verified stack with docker compose up -d."
+  warn "Keep inbound and outbound traffic blocked. Leave api, web and external jobs stopped."
+  warn "Use offline verification in docs/backup-restore.md. Reconcile keys, accounts, invites and routine settings."
+  warn "On normal startup, scheduled backups, AI routines and automatic changes can resume. Start only after operator approval."
 }
 
 do_rollback() {

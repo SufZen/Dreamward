@@ -80,8 +80,10 @@ Major versions (1.x → 2.x) ask for `--yes` after you've read the release notes
 
 Changed your mind after an update? `dreamward-ctl rollback`. Both manual
 snapshot rollback and `dreamward-ctl restore` require a manual restart
-after recovery checks. Older wrappers can restart immediately, so isolate
-the installation before upgrading or restoring.
+after recovery checks. Older wrappers can restart immediately. Block inbound
+and outbound traffic and pause external jobs before recovery. Use the
+[offline checks](backup-restore.md#offline-verification) with the services
+stopped. Starting the API resumes scheduled backups and AI routines.
 
 ## Verifying what you install
 

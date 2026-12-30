@@ -181,8 +181,11 @@ follow the [restore guide](backup-restore.md) with a matching pre-upgrade
 snapshot and application version. Restoring a single book with this version
 revokes its selected keys. Restoring the control DB expires all selected
 keys in a staging copy. Other scopes can regain permissions revoked since
-the snapshot. Keep inbound access disabled until the operator reconciles
-changes to keys, accounts and invitations and reapplies revocations.
+the snapshot. [Verify offline](backup-restore.md#offline-verification)
+with inbound and outbound traffic blocked and external jobs paused.
+Normal startup resumes scheduled backups and AI routines. Wait for
+operator approval after checking routine settings, keys, accounts and
+invitations and reapplying revocations.
 Without a verified history, revoke and reissue every potentially affected
 key. Test that revoked keys fail before reconnecting. Do not bypass the
 downgrade guard.

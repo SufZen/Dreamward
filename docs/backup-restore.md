@@ -112,13 +112,105 @@ recovery. If the recovery image or restore fails, keep access closed and
 resolve the error before retrying. Rollback without a snapshot still
 restarts the previous version and checks its health automatically.
 
-Older wrappers can restart immediately, including an update launched from
-an earlier release. Isolate inbound access **before** a recovery or upgrade
-and check which wrapper and recovery image you are using.
+**Before recovery**, stage the matching images locally, isolate the recovery
+host and block both inbound and outbound traffic, including DNS, local
+providers, proxies and tunnels. Pause external jobs, agents, sync and
+backup uploads. Stop api and web and disable any supervisor that can
+restart them. Use separate data and backup volumes for drills. Keep the
+original backup untouched.
 
-Keep the service isolated throughout recovery. Start it privately for
-verification before allowing clients to reconnect. The restore command
-in this version expires selected access when a book is replaced.
+Older wrappers can restart immediately, including during automatic rollback
+from an update launched with an older wrapper. Check the installed wrapper
+before upgrading. If it can restart after restoring data, use the offline
+commands below with the updated recovery tool. Never let an older wrapper
+start a restored copy for verification.
+
+### Offline verification
+
+**Keep api and web stopped until the operator approves normal startup.**
+Even with ingress closed, a normal API process checks every five minutes
+for scheduled backups and AI routines. A restored routine can send book
+content to a configured provider and apply changes automatically.
+`BACKUP_ENABLED=false` alone leaves routines enabled. Network isolation
+alone still allows local writes. Use both process and network isolation.
+
+For the shipped Compose stack, save this temporary override as
+`recovery-offline.yml` beside `docker-compose.yml`. Use a Compose version
+that supports `!reset`. If you use other Compose files, preserve them in
+their usual order with this override last. Check the project, volumes,
+mounts and pinned images locally. Never log a resolved config with secrets.
+
+```yaml
+services:
+  api:
+    network_mode: none
+    networks: !reset {}
+    extra_hosts: !reset []
+    restart: "no"
+    healthcheck:
+      disable: true
+    environment:
+      BACKUP_ENABLED: "false"
+    command: ["node", "dist/scripts/admin.js", "verify"]
+```
+
+Use these commands on the isolated host. Stop immediately on any error,
+including a failed service stop, rejected override or missing image.
+Confirm both services are stopped before invoking the one-shot CLI.
+
+```bash
+offline_api() {
+  docker compose -f docker-compose.yml -f recovery-offline.yml \
+    run --rm --no-deps --pull never -T api "$@"
+}
+docker compose stop api web
+# If a restore is needed, use one of the restore examples below first.
+offline_api node dist/scripts/admin.js verify
+```
+
+The one-shot CLI checks existing databases without starting the server or
+migrating them. Match the reported control and user databases against the
+backup manifest. An empty or partial installation can pass integrity checks.
+Check assets, account counts and the pinned schema version separately.
+Use this same procedure after `dreamward-ctl restore`, a snapshot rollback
+or an automatic rollback returning 2, including when pinned back to 0.9.1.
+
+For a functional check, use **a separate disposable copy** of the restored
+volumes with the matching binary. Switch the isolated project to those
+copies and repeat the CLI checks first. Boot can seed or migrate the copy.
+On this release and 0.9.1, the following command constructs the app in process
+without opening a listener or starting the scheduler. Use only the CLI
+checks if the older build lacks this behavior.
+
+```bash
+offline_api node --input-type=module <<'NODE'
+import { existsSync } from 'node:fs';
+import { buildServer } from './dist/server.js';
+if (!existsSync(process.env.DATA_DIR + '/control.db')) throw new Error('Missing restored control database');
+const { app } = await buildServer();
+try {
+  const response = await app.inject({ method: 'GET', url: '/api/health' });
+  const health = response.json();
+  if (response.statusCode !== 200 || !health.ok || health.unavailableAccounts !== 0) {
+    throw new Error('Recovery health check failed');
+  }
+  console.log(health.version, health.schema);
+} finally {
+  await app.close();
+}
+NODE
+```
+
+Use the same in-process approach for authorized sign-in and revoked-key
+checks. Keep credentials and responses private. Do not open the web app,
+run a routine, test a provider, request a briefing or invoke an automation
+during verification. Review restored schedules, automatic approvals,
+provider destinations and pending work before permitting any execution.
+
+### Permission review
+
+The restore command in this version expires selected access when a book
+is replaced.
 
 - With `--user N`, or a folder containing only book files, the command
   revokes selected access for each affected account before replacing its
@@ -136,25 +228,19 @@ in this version expires selected access when a book is replaced.
   invites and rejected credentials before reconnecting. Older restore
   commands and manual file copies require this review for every scope.
 
-With api and web stopped, check the files using
-`docker compose run --rm --no-deps api node dist/scripts/admin.js verify`.
-Confirm the pinned version matches the restored schema. Keep public
-ingress, tunnels and agent connections disconnected and allow only the
-operator to reach the isolated installation. Start with
-`docker compose up -d` in that environment, complete the permission review,
-check sign-in and verify that revoked keys fail. Reopen access only after
-the checks pass.
+Switch back to the actual restore target and apply the reviewed changes offline.
+Changes made on a disposable copy do not transfer. Recheck the target
+and keep it stopped if any permission, routine or provider is unverified.
 
 ### A whole installation (e.g. roll back an upgrade)
 
+Keep services stopped. Use the [offline setup](#offline-verification) above.
+
 ```bash
-docker compose stop api web
-# pick the folder: a daily snapshot, or the pre-upgrade copy of the upgrade you're undoing
-docker compose run --rm api node dist/scripts/admin.js backups
-docker compose run --rm api node dist/scripts/admin.js restore /backups/pre-upgrade/<folder> --yes
-# if you are undoing an upgrade, also pin the previous image version in .env
-# keep ingress disabled until recovery checks and permission review pass
-docker compose up -d
+# Set FOLDER to the selected pre-upgrade directory name listed by backups.
+offline_api node dist/scripts/admin.js backups
+offline_api node dist/scripts/admin.js restore "/backups/pre-upgrade/${FOLDER:?choose a backup folder}" --yes
+# Pin the matching previous image after restore and before offline verification.
 ```
 
 `restore` first copies whatever it overwrites to `BACKUP_DIR/pre-restore/`, so
@@ -162,12 +248,20 @@ a restore itself can be undone.
 
 ### One account only
 
+Keep services stopped. Use the [offline setup](#offline-verification) above.
+
 ```bash
-docker compose stop api web
-docker compose run --rm api node dist/scripts/admin.js restore /backups/snapshots/<folder> --user 3 --yes
-# verify access in isolation before reconnecting
-docker compose up -d
+# Set FOLDER to the selected snapshot directory name. This example restores account 3.
+offline_api node dist/scripts/admin.js restore "/backups/snapshots/${FOLDER:?choose a snapshot folder}" --user 3 --yes
 ```
+
+### Manual restart after approval
+
+Only after the operator approves the verified permissions, provider
+destinations, scheduled jobs and automatic changes, start the normal
+stack with `docker compose up -d` using the regular Compose files. Due
+work may run on the first tick. Restore only approved outbound routes
+and check service health before reopening ingress or resuming external jobs.
 
 ### A user restoring their own book
 
@@ -184,5 +278,6 @@ Review other active keys before import because they keep their permissions.
 1. Install as usual (see the self-hosting guide).
 2. Restore your saved `.env` (same `JWT_SECRET` / `KEY_ENCRYPTION_SECRET`).
 3. Copy your off-site `BACKUP_DIR` to the new backup volume.
-4. Run `admin.js restore <latest snapshot> --yes`. Start the stack in
-   isolation and complete the [permission review](#restoring) before reconnecting.
+4. With services stopped, follow [offline verification](#offline-verification)
+   and restore the latest complete snapshot. Finish the [permission review](#permission-review)
+   before requesting approval to restart.

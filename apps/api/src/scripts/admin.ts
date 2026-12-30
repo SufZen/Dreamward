@@ -127,8 +127,9 @@ async function main() {
     case 'restore': {
       const src = positional[0] ? resolve(positional[0]) : die('usage: restore <backup-folder> [--user N] --yes');
       if (!existsSync(src)) die(`Not found: ${src}`);
-      if (!flag('yes')) die('Restoring overwrites live data. Stop the server first, then re-run with --yes.');
+      if (!flag('yes')) die('Restoring overwrites live data. Stop services and automations, block inbound and outbound traffic, then re-run with --yes.');
       const onlyUser = option('user') ? Number(option('user')) : null;
+      console.warn('Keep inbound and outbound traffic blocked. Leave api, web and external jobs stopped. Run the offline verify command.');
 
       const looksLikeBackup =
         existsSync(join(src, 'control.db')) ||
@@ -196,7 +197,8 @@ async function main() {
           console.log(`  restored assets for user ${uid}`);
         }
       }
-      console.log(`Done. The overwritten files were saved to ${safety}. Verify access in isolation before reconnecting.`);
+      console.log(`Done. The overwritten files were saved to ${safety}.`);
+      console.warn('On normal startup, scheduled backups, AI routines and automatic changes can resume. Start only after operator approval. See docs/backup-restore.md.');
       break;
     }
     case 'export-user': {

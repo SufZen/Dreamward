@@ -47,16 +47,27 @@ run_case() {
   if [ "$status" != "$expected" ]; then cat result calls; exit 1; fi
 }
 absent() { if grep -Fq -- "$1" calls; then cat calls; exit 1; fi; }
+check_paused() {
+  grep -q 'inbound and outbound traffic blocked' result
+  grep -q 'external jobs stopped' result
+  grep -q 'scheduled backups, AI routines and automatic changes' result
+  grep -q 'only after operator approval' result
+  grep -q 'run --rm --no-deps --pull never api node dist/scripts/admin.js restore' calls
+  if grep -q 'up -d' result; then cat result; exit 1; fi
+  if sed -n '/admin.js restore/,$p' calls | grep -q 'up -d'; then cat calls; exit 1; fi
+}
 run_case manual 0 restore snapshots/sample --user 3
 grep -Fq 'restore /backups/snapshots/sample --user 3 --yes' calls
 grep -q 'manual restart' result
 absent 'up -d'
+check_paused
 run_case stop-failed 1 restore snapshots/sample
 absent 'admin.js restore'
 absent 'up -d'
 run_case restore-failed 1 restore snapshots/sample
 absent 'up -d'
 run_case snapshot 0 rollback
+check_paused
 grep -q '^1.0.0 .*admin.js restore /backups/pre-upgrade/snapshot --yes' calls
 grep -q '^DREAMWARD_VERSION=0.9.1$' .env
 absent 'up -d'
@@ -74,6 +85,6 @@ grep -q '^1.1.0 compose up -d' calls
 absent 'admin.js restore'
 run_case unhealthy 2 update 1.1.0
 grep -q '^1.1.0 .*admin.js restore /backups/pre-upgrade/snapshot --yes' calls
-grep -q 'Keep ingress disabled' result
+check_paused
 absent '0.9.1 compose up -d'
 echo 'Recovery wrapper passed'
