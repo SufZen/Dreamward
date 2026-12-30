@@ -18,6 +18,7 @@ import { ProposalCard } from '@/features/assistant/ProposalCard';
 import { useCurrentChapter, useLatestRatings } from '@/features/chapter/hooks';
 import { useOnboarding } from '@/features/onboarding/hooks';
 import { reviewDue } from '@/features/review/lastReview';
+import { DailyChoice, useDailyChoice } from './DailyChoice';
 
 const DAY = 86_400_000;
 const startOfToday = () => new Date().setHours(0, 0, 0, 0);
@@ -137,7 +138,9 @@ function rank(a: Action, focusGoalIds: Set<string>) {
 function TodaySteps() {
   const { lang } = useLang();
   const he = lang === 'he';
-  const { data: actions, isLoading } = useActions({ status: 'todo' });
+  const { data: actions, isLoading } = useActions();
+  const choice = useDailyChoice();
+  const first = choice.decision?.choice === 'do' ? choice.decision.actionId : null;
   const { data: goals } = useGoals();
   const { data: chapter } = useCurrentChapter();
   const create = useCreateAction();
@@ -154,9 +157,10 @@ function TodaySteps() {
   const list = useMemo(
     () =>
       (actions ?? [])
-        .slice()
-        .sort((a, b) => rank(a, focusGoalIds) - rank(b, focusGoalIds) || a.sortOrder - b.sortOrder),
-    [actions, focusGoalIds],
+        .filter((a) => a.status === 'todo')
+        .sort((a, b) => Number(b.id === first) - Number(a.id === first) ||
+          rank(a, focusGoalIds) - rank(b, focusGoalIds) || a.sortOrder - b.sortOrder),
+    [actions, focusGoalIds, first],
   );
   const shown = list.slice(0, 6);
 
@@ -192,6 +196,9 @@ function TodaySteps() {
           </Link>
         )}
       </div>
+      {actions && goals && chapter !== undefined && (
+        <DailyChoice actions={actions} goals={goals} chapter={chapter} {...choice} />
+      )}
       {isLoading ? (
         <div className="flex flex-col gap-3 py-2">
           <Skeleton className="h-5 w-3/4" />

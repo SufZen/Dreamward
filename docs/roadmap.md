@@ -32,21 +32,28 @@ numbers stay as they were, so links to "item 2" keep working.
 
 ### 🟢 Now
 
-**2. Connect from claude.ai and ChatGPT: a remote MCP endpoint.**
-Streamable HTTP + OAuth 2.1 on the self-hosted server and the desktop app,
-with **read**, **read-write** and **propose-only** scopes. Propose-only lands
-outside insights in Clarity's approval inbox instead of writing directly (the
-"AI inbox for outside conversations", spec §14). The same work fixes rough
-edges in the local setup found in practice:
+**2. Pilot the daily choice and AI connections.** Start with AI off. Explain
+one step using the same alignment method as external clients, allow a skip
+or rest, and keep completion in the weekly review. Use one connection
+center for Clarity, named agents and REST automation. Review outside
+insights and steps in the owner's draft inbox, including edits and retries.
+
+The bundled MCP server uses stdio. A supported private tunnel or an
+authenticated Remote MCP bridge is a separate integration. Verify the actual
+client and its permissions before claiming support. Remaining local setup notes:
 - on Windows, `npx` must be launched through `cmd /c`;
 - inside a checkout of this repo, `npx dreamward` resolves the local workspace
   and fails with "could not determine executable to run";
 - ✅ `dreamward setup <client>` dry-run no longer prints the whole target
   config: it shows only the Dreamward entry, with keys masked.
 
-*Why:* most users live in claude.ai or ChatGPT, not in a terminal.
+*Pilot check.* Can a person see why a step matters, control each connection
+and approve an edited draft once?
 
 ### 🔜 Next
+
+After the first pilot, revisit experiments and evidence, an opportunity
+check grounded in the person's goals and resources, and longer review cycles.
 
 **3. The review rhythm: weekly → monthly → quarterly.**
 Generalise weekly reviews into cadenced reviews. **Monthly** re-rates the wheel

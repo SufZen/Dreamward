@@ -18,6 +18,7 @@ import { OnboardingMotion, type MotionName } from '@/components/OnboardingMotion
 import { useAreaLabel, useCategories } from '@/features/book/hooks';
 import { useCurrentChapter, useLatestRatings } from '@/features/chapter/hooks';
 import { useAiAvailable } from '@/features/ikigai/hooks';
+import { ConnectionChoices } from '@/features/settings/ConnectionCenter';
 import { strategySectionId, useOnboarding, useOnboardingSuggest, useSetOnboardingStatus } from './hooks';
 
 const STEPS: (StepperStep & { key: OnboardingStep; motion: MotionName })[] = [
@@ -228,8 +229,8 @@ function Flow({ chapter }: { chapter: Chapter | null }) {
         </h1>
         <p className="text-fg-muted">
           {he
-            ? 'יש לך פרק, גלגל, מיקוד וצעד ראשון. מכאן — צעד אחד בכל פעם.'
-            : 'You have a chapter, a wheel, a focus and a first move. From here, one step at a time.'}
+            ? 'אפשר להמשיך לבד או לבחור חיבור בהגדרות. פתיחת אפשרות לא משנה הרשאות.'
+            : 'Continue on your own or explore a connection in Settings. Opening an option leaves your permissions unchanged.'}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <Link to="/" className={buttonVariants()}>
@@ -239,6 +240,7 @@ function Flow({ chapter }: { chapter: Chapter | null }) {
             {he ? 'לצעדים שלי' : 'See my actions'}
           </Link>
         </div>
+        <ConnectionChoices />
       </Card>
     );
   }

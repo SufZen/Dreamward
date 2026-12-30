@@ -4,7 +4,7 @@ import { Bot, Plus, Trash2, Zap, CheckCircle2, XCircle, Loader2, Pencil, Message
 import { PROVIDER_PRESETS, TOOLS_MODES, type LlmProviderPublic, type ProviderKind, type ProviderPreset, type ToolsMode } from '@dreamward/shared';
 import { Badge, Button, Card, Input, cn } from '@dreamward/design-system';
 import { useLang } from '@/lib/lang';
-import { api, ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import {
   useProviders,
   useCreateProvider,
@@ -12,7 +12,6 @@ import {
   useDeleteProvider,
   useActivateProvider,
   useTestProvider,
-  type TestResult,
 } from './useLlmProviders';
 
 interface FormState {
@@ -68,9 +67,8 @@ function ProviderForm({ initial, onClose }: { initial: FormState; onClose: () =>
             });
       setModels(res.models);
       if (!res.models.length) setModelsError(lang === 'he' ? 'לא נמצאו מודלים' : 'No models returned');
-    } catch (err) {
-      const body = err instanceof ApiError ? (err.body as { message?: string } | undefined) : undefined;
-      setModelsError(body?.message ?? (lang === 'he' ? 'לא ניתן לטעון מודלים' : 'Could not load models'));
+    } catch {
+      setModelsError(lang === 'he' ? 'טעינת המודלים נכשלה. כדאי לבדוק את הכתובת והמפתח.' : 'Could not load models. Check the URL and key.');
     } finally {
       setLoadingModels(false);
     }
@@ -98,9 +96,8 @@ function ProviderForm({ initial, onClose }: { initial: FormState; onClose: () =>
         await update.mutateAsync({ id: initial.id!, ...(managed ? rest : { ...rest, baseUrl, apiKey }) } as never);
       } else await create.mutateAsync({ ...payload, apiKey: form.apiKey || null });
       onClose();
-    } catch (err) {
-      const body = err instanceof ApiError ? (err.body as { message?: string } | undefined) : undefined;
-      setSaveError(body?.message ?? (lang === 'he' ? 'השמירה נכשלה' : 'Save failed'));
+    } catch {
+      setSaveError(lang === 'he' ? 'השמירה נכשלה. כדאי לבדוק את הכתובת ואת פרטי המודל.' : 'Could not save. Check the URL and model details.');
     }
   };
 
@@ -243,13 +240,7 @@ function ProviderRow({ p, onEdit }: { p: LlmProviderPublic; onEdit: () => void }
   const activate = useActivateProvider();
   const del = useDeleteProvider();
   const test = useTestProvider();
-  const [result, setResult] = useState<TestResult | null>(null);
-
-  const runTest = async () => {
-    setResult(null);
-    const r = await test.mutateAsync(p.id);
-    setResult(r);
-  };
+  const he = lang === 'he';
 
   return (
     <div className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0">
@@ -260,29 +251,33 @@ function ProviderRow({ p, onEdit }: { p: LlmProviderPublic; onEdit: () => void }
             'h-4 w-4 shrink-0 rounded-full border-2 transition-colors',
             p.isActive ? 'border-primary bg-primary' : 'border-fg-faint hover:border-primary',
           )}
-          title={lang === 'he' ? 'הפעל ספק זה' : 'Activate'}
+          aria-pressed={p.isActive}
+          disabled={activate.isPending}
+          aria-label={`${he ? 'הפעלת ספק' : 'Activate'} ${p.name}`}
+          title={he ? 'הפעלת ספק' : 'Activate'}
         />
-        <span className="font-medium">{p.name}</span>
-        <Badge variant="neutral" className="font-mono lowercase">
+        <bdi className="min-w-0 font-medium [overflow-wrap:anywhere]">{p.name}</bdi>
+        <Badge variant="neutral" className="max-w-full truncate font-mono" dir="ltr">
           {p.model}
         </Badge>
         {p.isActive && <Badge variant="accent">{lang === 'he' ? 'פעיל' : 'active'}</Badge>}
         {p.toolsDetected !== null && (
           <Badge variant={p.toolsDetected ? 'success' : 'warning'}>
-            {p.toolsDetected ? 'tools ✓' : 'no tools'}
+            {p.toolsDetected ? (he ? 'יש תמיכה בכלים' : 'Tools supported') : (he ? 'ללא כלים' : 'No tools')}
           </Badge>
         )}
         <span className="ms-auto flex items-center gap-1">
-          <Button variant="secondary" size="sm" onClick={runTest} disabled={test.isPending}>
+          <Button variant="secondary" size="sm" onClick={() => test.mutate(p.id)} disabled={test.isPending}>
             {test.isPending ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
             {lang === 'he' ? 'בדיקה' : 'Test'}
           </Button>
-          <Button variant="ghost" size="icon" onClick={onEdit}>
+          <Button variant="ghost" size="icon" aria-label={`${he ? 'עריכה' : 'Edit'} ${p.name}`} onClick={() => { test.reset(); onEdit(); }}>
             <Pencil size={14} />
           </Button>
           <Button
             variant="ghost"
             size="icon"
+            aria-label={`${he ? 'מחיקה' : 'Delete'} ${p.name}`}
             onClick={() => {
               if (window.confirm(lang === 'he' ? `למחוק את "${p.name}"?` : `Delete "${p.name}"?`)) del.mutate(p.id);
             }}
@@ -291,16 +286,18 @@ function ProviderRow({ p, onEdit }: { p: LlmProviderPublic; onEdit: () => void }
           </Button>
         </span>
       </div>
-      <p dir="ltr" className="truncate text-xs text-fg-subtle">
-        {p.baseUrl} {p.hasKey && `· key: ${p.apiKeyMasked}`}
-        {p.contextLength ? ` · ctx: ${p.contextLength.toLocaleString()}` : ''}
+      <p className="text-xs text-fg-subtle">
+        {p.kind === 'openai-codex' ? (he ? 'מנוי ניסיוני' : 'Experimental subscription')
+          : p.hasKey ? (he ? 'מפתח שמור' : 'Key saved') : (he ? 'ללא מפתח' : 'No key')}
       </p>
-      {result && (
-        <p className={cn('flex items-center gap-1.5 text-xs', result.ok ? 'text-success' : 'text-danger')}>
-          {result.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-          {result.ok
-            ? `${lang === 'he' ? 'מחובר' : 'connected'} · ${result.latencyMs}ms${result.toolsDetected !== null ? ` · tools: ${result.toolsDetected ? '✓' : '✗'}` : ''}`
-            : result.error}
+      {(activate.isError || del.isError) && (
+        <p role="alert" className="text-sm text-danger">{he ? 'עדכון הספק נכשל.' : 'Could not update the provider.'}</p>
+      )}
+      {(test.data || test.isError) && (
+        <p role="status" className={cn('flex items-center gap-1.5 text-xs', test.data?.ok ? 'text-success' : 'text-danger')}>
+          {test.data?.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+          {test.data?.ok ? (he ? 'בדיקת החיבור הצליחה' : 'Connection test passed')
+            : (he ? 'הבדיקה נכשלה. כדאי לבדוק את הכתובת, המודל והמפתח.' : 'Test failed. Check the URL, model and key.')}
         </p>
       )}
     </div>
@@ -339,12 +336,9 @@ function CodexConnect() {
     onSuccess: () => {
       setFlow(null);
       setCallbackUrl('');
-      setMessage(
-        he
-          ? 'חשבון ChatGPT חובר! הספק "ChatGPT (Codex)" נוסף עם המודל gpt-5.5 (אפשר לשנות ל-gpt-5.4 / gpt-5.4-mini / gpt-5.3-codex).'
-          : 'ChatGPT connected! Provider "ChatGPT (Codex)" added with model gpt-5.5 (also valid: gpt-5.4, gpt-5.4-mini, gpt-5.3-codex).',
-      );
+      setMessage(he ? 'נוסף ספק ניסיוני של ChatGPT (Codex).' : 'Experimental ChatGPT (Codex) provider added.');
       qc.invalidateQueries({ queryKey: ['llm-providers'] });
+      qc.invalidateQueries({ queryKey: ['agent', 'available'] });
     },
     onError: () => setMessage(he ? 'החיבור נכשל — נסו שוב.' : 'Connection failed — start again and re-paste the URL.'),
   });
@@ -359,27 +353,30 @@ function CodexConnect() {
       </div>
       <p className="mt-1 text-xs text-fg-muted">
         {he
-          ? 'משתמש במנוי ChatGPT/Codex שלך. שימו לב: תכונה ניסיונית באזור אפור מבחינת תנאי השימוש של OpenAI ועלולה להישבר ללא התראה.'
-          : 'Uses your ChatGPT/Codex subscription. Note: experimental, a gray area under OpenAI’s terms, and may break without notice.'}
+          ? 'חיבור אופציונלי למנוי ChatGPT/Codex. התמיכה ניסיונית ועשויה להשתנות.'
+          : 'Optional ChatGPT/Codex subscription access. Support is experimental and may change.'}
       </p>
-      {message && <p className="mt-2 text-xs text-success">{message}</p>}
+      {start.isError && <p role="alert" className="mt-2 text-xs text-danger">{he ? 'פתיחת החיבור נכשלה.' : 'Could not start sign-in.'}</p>}
+      {message && <p role="status" className={cn('mt-2 text-xs', complete.isError ? 'text-danger' : 'text-success')}>{message}</p>}
       {!flow ? (
         <Button size="sm" variant="secondary" className="mt-3" onClick={() => start.mutate()} disabled={start.isPending}>
           {start.isPending ? '…' : he ? 'התחבר עם ChatGPT' : 'Connect ChatGPT'}
         </Button>
       ) : (
         <div className="mt-3 flex flex-col gap-2">
-          <p className="text-xs text-fg-muted" dir="ltr">
-            1. Approve access in the tab that opened (
+          <p className="text-xs text-fg-muted">
+            {he ? 'יש לאשר גישה בלשונית שנפתחה' : 'Approve access in the new tab'} (
             <a className="text-primary underline" href={flow.authUrl} target="_blank" rel="noopener noreferrer">
-              re-open
+              {he ? 'פתיחה מחדש' : 'Reopen'}
             </a>
-            ). 2. Your browser will land on a <code>localhost:1455</code> page that fails to load — copy that full URL from
-            the address bar. 3. Paste it here:
+            ). {he ? 'כשהדפדפן עובר אל' : 'When your browser reaches'} <code dir="ltr">localhost:1455</code>,
+            {' '}{he ? 'יש להדביק כאן את הכתובת המלאה גם אם הדף לא נטען.' : 'paste the full URL here even if the page fails to load.'}
           </p>
           <div className="flex gap-2">
             <Input
               placeholder="http://localhost:1455/auth/callback?code=…"
+              type="password"
+              autoComplete="off"
               value={callbackUrl}
               onChange={(e) => setCallbackUrl(e.target.value)}
               dir="ltr"
@@ -396,7 +393,7 @@ function CodexConnect() {
 
 export function AiSettings() {
   const { lang } = useLang();
-  const { data: providers, isLoading } = useProviders();
+  const { data: providers, isLoading, isError, refetch } = useProviders();
   const [editing, setEditing] = useState<FormState | null>(null);
 
   return (
@@ -414,14 +411,18 @@ export function AiSettings() {
 
       <p className="mb-4 text-sm text-fg-muted">
         {lang === 'he'
-          ? 'חברו את ה-AI שלכם: מפתח API של OpenAI, Anthropic, Google, OpenRouter ועוד — או מודל מקומי (Ollama, LM Studio). השרת לא משלם על AI; השימוש נרשם אצל הספק שלכם. יש לכם מנוי Claude/ChatGPT/Gemini? חברו את הסוכן שלכם דרך MCP (הגדרות ← גישת סוכני AI).'
-          : 'Bring your own AI: an API key from OpenAI, Anthropic, Google, OpenRouter and more — or a local model (Ollama, LM Studio). The server never pays for AI; usage is billed by your provider. Have a Claude/ChatGPT/Gemini subscription? Connect your own agent over MCP (Settings → AI agent access).'}
+          ? 'אפשר לבחור ספק עם מפתח API או מודל מקומי שנגיש לשרת. הספק הראשון מופעל בשמירה. Clarity משתפת עם הספק הפעיל הקשר מהספר. שימוש ובדיקות עשויים לעלות כסף.'
+          : 'Choose a provider with an API key or a local model your server can reach. Saving the first provider activates it. Clarity sends book context to the active provider. Usage and tests may cost money.'}
       </p>
 
       {editing && <ProviderForm initial={editing} onClose={() => setEditing(null)} />}
 
       <div className="mt-2">
-        {isLoading ? (
+        {isError ? (
+          <button className="text-sm text-danger underline" onClick={() => refetch()}>
+            {lang === 'he' ? 'טעינת הספקים נכשלה. ניסיון נוסף' : 'Providers unavailable. Retry'}
+          </button>
+        ) : isLoading ? (
           <p className="py-3 text-sm text-fg-muted">…</p>
         ) : providers?.length ? (
           providers.map((p) => (

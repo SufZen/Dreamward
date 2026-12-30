@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Bot, Check, X, ChevronDown, Sparkles, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
-import { proposalPayloadSchemas, type ProposalRow, type ProposalType } from '@dreamward/shared';
-import { Button, cn, toast } from '@dreamward/design-system';
+import { draftEditSchema, proposalPayloadSchemas, type DraftEdit, type ProposalRow, type ProposalType } from '@dreamward/shared';
+import { Button, Input, Textarea, cn, toast } from '@dreamward/design-system';
 import { ApiError } from '@/lib/api';
 import { useLang } from '@/lib/lang';
 import { useResolveProposal } from './useProposals';
@@ -46,14 +46,17 @@ export function ProposalCard({
   const proposal = approve.data ?? reject.data ?? initial;
   const { source } = proposal;
   const draft = source ? draftPreview(proposal) : undefined;
+  const [edit, setEdit] = useState<DraftEdit>();
   const [expanded, setExpanded] = useState(false);
   const busy = approve.isPending || reject.isPending;
   const label = TYPE_LABEL[proposal.type]?.[lang] ?? proposal.type;
   const failedMessage = he ? 'לא ניתן היה להחיל את ההצעה.' : 'Could not apply the suggestion.';
 
-  const resolve = async (decision: typeof approve) => {
+  const resolve = async (decision: 'approve' | 'reject') => {
     try {
-      const res = await decision.mutateAsync(proposal);
+      const res = decision === 'approve'
+        ? await approve.mutateAsync({ ...proposal, edit })
+        : await reject.mutateAsync(proposal);
       // Failed approvals also leave the pending list.
       if (res.status === 'failed') toast(failedMessage, { tone: 'danger' });
       onResolved?.(res.status);
@@ -96,7 +99,7 @@ export function ProposalCard({
         <div className="mt-1.5 text-xs leading-relaxed text-fg-muted">
           {draft && <p>{he ? 'יעד לאחר אישור' : 'Destination on approval'} · {t(draft.destination)}</p>}
           <p>{he ? 'המקור לפי הסוכן' : 'Source reported by agent'} · <bdi>{source.sourceLabel}</bdi></p>
-          <p>{he ? 'מפתח הסוכן' : 'Agent key'} · <bdi>{source.agent}</bdi></p>
+          <p>{he ? 'שם החיבור' : 'Connection name'} · <bdi>{source.agent}</bdi></p>
           <p>
             {proposal.type === 'create_journal_entry'
               ? he ? 'תאריך המקור והרשומה ביומן' : 'Source and journal entry date'
@@ -106,12 +109,31 @@ export function ProposalCard({
           <p>{he ? 'מזהה המקור' : 'Source reference'} · <bdi dir="ltr">{source.sourceRef}</bdi></p>
         </div>
       )}
-      <p id={titleId} dir="auto" className="mt-1.5 whitespace-pre-wrap font-medium leading-snug">
-        {draft?.title ?? proposal.summary}
-      </p>
-
-      {draft && (
-        <p dir="auto" className="mt-1.5 whitespace-pre-wrap rounded bg-bg-elevated p-2 leading-relaxed">{draft.text}</p>
+      {draft && edit && !resolved ? (
+        <div className="mt-3 grid gap-2">
+          <label className="grid gap-1">
+            {he ? 'כותרת' : 'Title'}
+            <Input dir="auto" value={edit.title} maxLength={160} disabled={busy}
+              onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
+          </label>
+          <label className="grid gap-1">
+            {he ? 'תוכן' : 'Text'}
+            <Textarea dir="auto" value={edit.text} maxLength={4000} rows={5} disabled={busy}
+              onChange={(e) => setEdit({ ...edit, text: e.target.value })} />
+          </label>
+          <p id={titleId} className="text-xs text-fg-muted">
+            {he ? 'השינויים יישמרו רק באישור, ביעד שמופיע למעלה.' : 'Only approval saves your changes to the destination above.'}
+          </p>
+        </div>
+      ) : (
+        <>
+          <p id={titleId} dir="auto" className="mt-1.5 whitespace-pre-wrap font-medium leading-snug">
+            {draft?.title ?? proposal.summary}
+          </p>
+          {draft && (
+            <p dir="auto" className="mt-1.5 whitespace-pre-wrap rounded bg-bg-elevated p-2 leading-relaxed">{draft.text}</p>
+          )}
+        </>
       )}
       {source && !draft && (
         <p role="alert" className="mt-1 text-sm text-danger">
@@ -146,22 +168,28 @@ export function ProposalCard({
           <Button
             size="sm"
             aria-describedby={titleId}
-            onClick={() => resolve(approve)}
-            disabled={busy || draft === null}
+            onClick={() => resolve('approve')}
+            disabled={busy || draft === null || (!!edit && !draftEditSchema.safeParse(edit).success)}
             loading={approve.isPending}
           >
-            <Check size={13} /> {he ? 'אשר' : 'Approve'}
+            <Check size={13} /> {edit ? (he ? 'אישור הגרסה הערוכה' : 'Approve edits') : (he ? 'אשר' : 'Approve')}
           </Button>
-          <Button
+          {draft && (
+            <Button size="sm" variant="secondary" disabled={busy} aria-describedby={titleId}
+              onClick={() => setEdit(edit ? undefined : { title: draft.title, text: draft.text })}>
+              {edit ? (he ? 'ביטול העריכה' : 'Cancel edits') : (he ? 'עריכה' : 'Edit')}
+            </Button>
+          )}
+          {!edit && <Button
             size="sm"
             variant="ghost"
             aria-describedby={titleId}
-            onClick={() => resolve(reject)}
+            onClick={() => resolve('reject')}
             disabled={busy}
             loading={reject.isPending}
           >
             <X size={13} /> {he ? 'דחה' : 'Reject'}
-          </Button>
+          </Button>}
         </div>
       )}
     </div>

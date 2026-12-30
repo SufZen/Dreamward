@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LlmProviderPublic, ToolsMode } from '@dreamward/shared';
 import { api } from '@/lib/api';
+import { useMe } from '@/features/auth/useAuth';
 
 export interface ProviderInput {
   name: string;
@@ -18,12 +19,28 @@ export interface TestResult {
   error?: string;
 }
 
-export const useProviders = () =>
-  useQuery({ queryKey: ['llm-providers'], queryFn: () => api.get<LlmProviderPublic[]>('/llm/providers') });
+export function useProviders() {
+  const { data: me } = useMe();
+  return useQuery({
+    queryKey: ['llm-providers', me?.id], enabled: !!me, gcTime: 0,
+    queryFn: () => api.get<LlmProviderPublic[]>('/llm/providers'),
+  });
+}
 
 function useInvalidate() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: ['llm-providers'] });
+  return () => Promise.all([
+    qc.invalidateQueries({ queryKey: ['llm-providers'] }),
+    qc.invalidateQueries({ queryKey: ['agent', 'available'] }),
+  ]);
+}
+
+export function useDeactivateProvider() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/llm/providers/${id}/deactivate`),
+    onSuccess: invalidate,
+  });
 }
 
 export function useCreateProvider() {

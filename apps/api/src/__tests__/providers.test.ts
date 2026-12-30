@@ -118,8 +118,36 @@ describe('model discovery', () => {
       kind: string;
     };
     expect(created.kind).toBe('openai-compat');
+    expect(created).toMatchObject({ hasKey: true, apiKeyMasked: '…' });
     const res = await api('GET', `/llm/providers/${created.id}/models`);
     expect((res.json() as { models: unknown[] }).models).toHaveLength(2);
+  });
+
+  it('turns Clarity off without losing the saved provider or calling it', async () => {
+    const available = async () => (await api('GET', '/agent/available')).json().available;
+    const provider = (await api('POST', '/llm/providers', {
+      name: 'Practice', baseUrl: fakeUrl, apiKey: 'synthetic-fixture', model: 'alpha-model',
+    })).json();
+    const path = '/llm/providers/' + provider.id;
+    await api('POST', path + '/activate');
+    expect((await app.inject({ method: 'POST', url: '/api' + path + '/deactivate' })).statusCode).toBe(401);
+    expect(await available()).toBe(true);
+    const calls = seenUrls.length;
+    expect((await api('POST', path + '/deactivate')).statusCode).toBe(200);
+    expect(await available()).toBe(false);
+    expect((await api('GET', '/llm/providers')).json()).toContainEqual(
+      expect.objectContaining({ id: provider.id, hasKey: true, isActive: false }));
+    expect((await api('POST', path + '/activate')).statusCode).toBe(200);
+    expect(await available()).toBe(true);
+    expect(seenUrls).toHaveLength(calls);
+  });
+
+  it('keeps upstream errors out of the connection center', async () => {
+    const provider = (await api('POST', '/llm/providers', {
+      name: 'Offline', baseUrl: fakeUrl + '/unavailable', model: 'offline',
+    })).json();
+    const test = await api('POST', '/llm/providers/' + provider.id + '/test');
+    expect(test.json()).toMatchObject({ ok: false, error: 'provider_test_failed' });
   });
 });
 

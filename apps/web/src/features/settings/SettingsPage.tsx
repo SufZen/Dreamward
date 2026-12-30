@@ -4,9 +4,7 @@ import { Compass, History, KeyRound, Languages, Waves } from 'lucide-react';
 import { Button, Card, Input, PageHeader, buttonVariants } from '@dreamward/design-system';
 import { useLang } from '@/lib/lang';
 import { api, ApiError } from '@/lib/api';
-import { AiSettings } from './AiSettings';
-import { ApiKeysSettings } from './ApiKeysSettings';
-import { RoutinesSettings } from './RoutinesSettings';
+import { ConnectionCenter } from './ConnectionCenter';
 import { DataSettings } from './DataSettings';
 import { isDesktop } from '@/lib/desktop';
 import { useMotionPreference } from '@/lib/motion';
@@ -60,11 +58,7 @@ export function SettingsPage() {
         }
       />
 
-      <AiSettings />
-
-      <RoutinesSettings />
-
-      <ApiKeysSettings />
+      <ConnectionCenter />
 
       <DataSettings />
 

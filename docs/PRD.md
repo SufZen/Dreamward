@@ -36,6 +36,8 @@ own AI agents can work with it over MCP, the CLI or a REST API.
 - I keep a journal and search it; I build vision boards and export them for my phone and desktop wallpapers.
 - I talk to Clarity (in my language) about my book; Clarity proposes changes and I approve them.
 - I connect the AI I already pay for (an API key, a local model, or my Claude/ChatGPT/Gemini agent over MCP).
+- I can see why a step matters, choose it for today, skip or rest, then review completed work without connecting AI.
+- I can check who sent a draft, edit it and decide whether it enters my journal or actions.
 - I download my whole book at any time and can move it between desktop and server.
 
 ## 3. Functional requirements (current)
@@ -46,11 +48,13 @@ own AI agents can work with it over MCP, the CLI or a REST API.
   - Goals with status history and progress/risk rollups.
   - Actions with priority, due date and links to any entity.
   - A calendar feed.
+  - Today uses the shared alignment method to explain one eligible goal-linked step, prioritising chapter focus. A choice stays in the current tab for the day. The existing checkbox records completion for the weekly review.
 - **Journal, vision boards, snapshots.** Full-text search, a collage editor with multi-format export, and dated snapshots with comparison.
 - **Clarity.**
   - Streaming chat with tools and approval-gated proposals.
   - Scheduled routines: daily plan, weekly review prep, goal drift.
-- **Agents.** Personal API keys (read or write), an audited `/api/v1`, an MCP server (tools, resources, ritual prompts), a CLI with one-command agent setup, and OpenAPI.
+- **AI connections.** Guided start and Settings share choices for independent use, Clarity, external agents and REST automation. Show the current account, distinguish configuration from a tested connection, and separate provider deactivation from key revocation.
+- **Agents.** Named, scoped keys, audited `/api/v1`, stdio MCP, CLI and OpenAPI. A drafts-only key can submit an insight or a step. The owner can reject it or approve the original or edited wording. Replays preserve the original receipt and attribution without revealing the decision.
 - **Accounts.**
   - Self-hosted: invites, an admin dashboard and a first-run setup link.
   - Desktop: one local account with no password.

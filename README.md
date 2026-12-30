@@ -20,7 +20,7 @@
 - **Visual moodboards** — Konva-based collage editor with image upload, templates and snapshots.
 - **Clarity — your AI companion** — a warm, motivating, emotionally-aware guide over your own Dreamward. Provider-agnostic (OpenRouter, OpenAI-compatible APIs, local Ollama / Lemonade, experimental ChatGPT/Codex sign-in). Streams chat, reads your content through tools, and proposes changes you approve.
 - **Autonomous routines** — scheduled Clarity runs: a daily plan (with optional auto-applied action proposals), weekly-review prep, and goal-drift detection.
-- **Agent access (MCP + CLI + REST)** — connect any external AI agent (Claude Code, Codex, Hermes, any MCP client) with personal API keys: an MCP server (tools, resources and Clarity's rituals as prompts), a `dreamward` CLI with one-command agent setup, and a bearer-authenticated `/api/v1` surface — every agent mutation lands in an audit trail with prior-state capture.
+- **AI connections** — use the book on its own, choose a provider for Clarity or grant an agent or automation its own revocable access. Review external drafts in a separate inbox.
 - **Calendar feed** — subscribe to your due actions and dated goals from Google/Apple/Outlook Calendar (read-only ICS).
 - **True multi-user isolation** — every account gets its **own SQLite database and asset directory** (`data/users/<uid>/`). No shared content tables, no cross-tenant queries by construction.
 - **Admin dashboard** — invite links, enable/disable/delete users, per-user storage & AI token usage, audit log.
@@ -72,18 +72,28 @@ pnpm dev                      # api on :4000, web on :5173 (proxied)
 
 First boot prints a one-time setup link (`http://localhost:5173/setup?token=…`) to create the admin account — or set `DREAMWARD_EMAIL` / `DREAMWARD_PASSWORD` in `.env` to create it automatically. Add more users from **Admin → Invite links**.
 
-### Connect an AI agent (2 minutes)
+### Try a day with Dreamward
 
-1. In the app: **Settings → AI agent access → Create key** (pick *Read & write*).
-2. Log the CLI in and let it configure your agent:
-   ```bash
-   pnpm --filter dreamward build
-   node packages/cli/dist/index.js login --url https://your-dreamward --key lbk_…
-   node packages/cli/dist/index.js setup claude-desktop --write   # or claude-code, cursor, vscode, gemini, codex, opencode…
-   ```
-3. Ask your agent to *"run the weekly review"* — the MCP server gives it 37 tools, your book as resources, and Clarity's rituals as prompts, on **your own AI subscription**.
+Create a goal in a focus area of your chapter. Give it a step, such as
+“Read one page”. Open **Today** to see how the step serves the goal. Choose
+it, skip today or rest. Check off the step when you finish, then open
+**Weekly review** to look back. This works with AI off.
 
-Full guide (every harness, n8n/OpenAPI, Hermes/OpenClaw, calendar feed): [docs/agent-access.md](docs/agent-access.md).
+### Choose a connection
+
+Open **Settings → AI connections** or use the same options at the end of
+guided start. Opening an option leaves the current settings in place.
+
+| Option | What you control |
+|---|---|
+| **Without AI** | Turn off Clarity and keep your saved providers. Revoke external access separately. |
+| **Clarity** | Add an API provider or a reachable local model, test it and manage scheduled routines. Subscription sign-in is optional and experimental. |
+| **Own agent** | Create a named key for each MCP client. **Drafts only** lets an agent submit an idea without reading your book. |
+| **REST API** | Give each automation a scoped key for `/api/v1`. Use a single schedule for each task. |
+
+Open **Draft inbox** to review the source and destination, edit the wording,
+approve or reject. See the [user guide](docs/user-guide.md#ai-connections)
+and [agent setup](docs/agent-access.md) for permissions and transport details.
 
 ## Documentation
 
