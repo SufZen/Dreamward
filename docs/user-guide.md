@@ -138,7 +138,9 @@ It creates no journal entry or reminder. Use the checkbox when you finish.
 choice comes first unless it is already scheduled. The remaining suggestions
 use the same priorities as Today. Use **Show all steps** to see the rest,
 including steps without a goal. Selecting a step sets its due date.
-Deselecting it in the same step of the review restores its previous date.
+Wait for the change to save before moving to another step. If saving fails,
+choose **Try again**. You can return to **Next week** during this review
+and deselect a step to restore its previous date, including an empty date.
 The whole flow works without AI.
 
 ## AI connections
@@ -198,8 +200,11 @@ secret store. Revoke it individually from the same list.
 
 - For suggestions without book access, choose **Drafts only**. Broader
   read access can include your journal. **Read & write** permits direct changes.
-- Local MCP clients can run `dreamward mcp` over stdio. For a drafts-only
-  client, add `--proposals-only`. A Secure MCP Tunnel requires a compatible
+- For local stdio, choose the command shown for your key in **Own agent**.
+  Use `dreamward mcp --alignment-only` for selected records where available,
+  `dreamward mcp --proposals-only` for drafts, `dreamward mcp --require-read`
+  for whole-book read access and `dreamward mcp` for read and write.
+  A Secure MCP Tunnel requires a compatible
   connector. Remote MCP requires an authenticated bridge configured separately.
 - Automations can use the server's `/api/v1` REST API. Keep the matching
   Clarity routine off when an external automation already runs it.

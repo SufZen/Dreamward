@@ -3,7 +3,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Bot, Cable, Inbox, Notebook, Sparkles } from 'lucide-react';
 import { Button, Card, cn } from '@dreamward/design-system';
-import type { DraftEdit } from '@dreamward/shared';
+import { apiKeyScopeSchema, type DraftEdit } from '@dreamward/shared';
 import { api } from '@/lib/api';
 import { isDesktop } from '@/lib/desktop';
 import { useLang } from '@/lib/lang';
@@ -13,6 +13,8 @@ import { AiSettings } from './AiSettings';
 import { ApiKeysSettings } from './ApiKeysSettings';
 import { RoutinesSettings } from './RoutinesSettings';
 import { useDeactivateProvider, useProviders } from './useLlmProviders';
+
+const supportsSelection = apiKeyScopeSchema.safeParse('alignment').success;
 
 const paths = [
   { id: 'off', Icon: Notebook, en: 'Without AI', he: 'בלי AI', info: { en: 'Your book and daily steps', he: 'הספר והצעדים היומיים שלך' } },
@@ -108,8 +110,21 @@ export function ConnectionCenter() {
           <div className="grid gap-2 text-sm text-fg-muted">
             {current === 'agent' ? (
               <>
-                <p>{he ? 'לסוכן מקומי עם תמיכת stdio אפשר להפעיל' : 'For a local stdio client, run'} <code dir="ltr">dreamward mcp</code>.
-                  {' '}{he ? 'לקבלת טיוטות בלבד יש להוסיף' : 'For drafts only, add'} <code dir="ltr">--proposals-only</code>.</p>
+                <p className="[overflow-wrap:anywhere]">
+                  {he ? 'לחיבור מקומי דרך stdio, הגדירו במנהל הסודות של הסוכן את' : 'For local stdio, set'}{' '}
+                  <code dir="ltr">DREAMWARD_URL</code> {he ? 'ואת' : 'and'} <code dir="ltr">DREAMWARD_API_KEY</code>{' '}
+                  {he ? 'עם מפתח ייעודי. הפעילו את הפקודה שמתאימה להרשאה שלו.' : 'in the agent’s secret store. Use a dedicated key and run the command for its permission.'}
+                </p>
+                <ul className="grid gap-2 [overflow-wrap:anywhere]">
+                  {supportsSelection && <li>{he ? 'קריאת פריטים שנבחרו' : 'Selected records only'}
+                    <code className="block" dir="ltr">dreamward mcp --alignment-only</code></li>}
+                  <li>{he ? 'טיוטות בלבד' : 'Drafts only'}
+                    <code className="block" dir="ltr">dreamward mcp --proposals-only</code></li>
+                  <li>{he ? 'קריאה בלבד של כל הספר' : 'Read-only (whole book)'}
+                    <code className="block" dir="ltr">dreamward mcp --require-read</code></li>
+                  <li>{he ? 'קריאה וכתיבה' : 'Read & write'}
+                    <code className="block" dir="ltr">dreamward mcp</code></li>
+                </ul>
                 <p>{he
                   ? 'לחיבור פרטי אפשר להשתמש ב־Secure MCP Tunnel אם המחבר תומך בו. Remote MCP דורש שרת מתווך עם אימות. ההגדרות כאן אינן מקימות או בודקות את החיבורים האלה.'
                   : 'Use a Secure MCP Tunnel where your connector supports it. Remote MCP needs a separate authenticated bridge. Dreamward does not set up or verify either transport here.'}</p>
