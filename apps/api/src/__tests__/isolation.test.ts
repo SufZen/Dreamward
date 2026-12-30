@@ -115,6 +115,7 @@ describe('cross-user isolation', () => {
 
     const asAdmin = await app.inject({ method: 'GET', url: '/media/originals/secret.jpg', headers: { cookie: adminCookie } });
     expect(asAdmin.statusCode).toBe(200);
+    expect(asAdmin.headers['cache-control']).toBe('private, no-store');
 
     const asUser = await app.inject({ method: 'GET', url: '/media/originals/secret.jpg', headers: { cookie: userCookie } });
     expect(asUser.statusCode).toBe(404);

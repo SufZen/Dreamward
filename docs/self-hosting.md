@@ -70,11 +70,20 @@ What happens: a full backup → the new version is pinned in `.env` → images a
 pulled → the server upgrades every account's data (after its own automatic
 pre-upgrade snapshot) → `dreamward-ctl` waits until the new version reports
 healthy. **If it doesn't, it rolls back automatically** — the previous version
-and, if the schema changed, the pre-upgrade data snapshot.
+and, if the schema changed, the pre-upgrade data snapshot. **When data is
+restored, api and web stay stopped.** Automatic rollback with a snapshot
+exits with status 2. An operator must [verify the restore and permissions
+in isolation](backup-restore.md#restoring) before reopening access.
+Rollback without a data restore still restarts automatically.
 
 Major versions (1.x → 2.x) ask for `--yes` after you've read the release notes.
 
-Changed your mind after an update? `dreamward-ctl rollback`.
+Changed your mind after an update? `dreamward-ctl rollback`. Both manual
+snapshot rollback and `dreamward-ctl restore` require a manual restart
+after recovery checks. Older wrappers can restart immediately. Block inbound
+and outbound traffic and pause external jobs before recovery. Use the
+[offline checks](backup-restore.md#offline-verification) with the services
+stopped. Starting the API resumes scheduled backups and AI routines.
 
 ## Verifying what you install
 

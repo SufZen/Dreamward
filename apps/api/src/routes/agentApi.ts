@@ -10,6 +10,7 @@ import { desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { agentDraftSchema } from '@dreamward/shared';
 import { submitDraft } from '../services/agentDrafts';
+import { previewBoard, readAlignment } from '../services/alignment';
 import { getDb, schema } from '../db/client';
 import {
   updateSectionContent,
@@ -46,16 +47,31 @@ const journalMarkdownSchema = z.object({ title: z.string().nullable().optional()
 export default async function agentApiRoutes(app: FastifyInstance) {
   /** Who am I? — lets agents adapt (e.g. the MCP server hides write tools for read keys). */
   app.get('/whoami', async (req) => {
-    const user = req.apiKey?.scope === 'propose' ? null : getControlDb()
+    const alignment = req.apiKey?.scope === 'alignment';
+    const user = alignment || req.apiKey?.scope === 'propose' ? null : getControlDb()
       .select({ id: controlSchema.controlUsers.id, email: controlSchema.controlUsers.email })
       .from(controlSchema.controlUsers)
       .where(eq(controlSchema.controlUsers.id, req.uid!))
       .get();
     return {
       user: user ?? null,
-      key: { name: req.apiKey?.name ?? null, scope: req.apiKey?.scope ?? 'read' },
+      key: { name: alignment ? null : req.apiKey?.name ?? null, scope: req.apiKey?.scope ?? 'read' },
       server: { version: APP_VERSION, schema: bundledMigrations().length },
     };
+  });
+
+  app.get('/alignment', async (req, reply) => {
+    if (!req.apiKey?.selection) return reply.code(403).send({ error: 'insufficient_scope' });
+    if (Object.keys(req.query as object).length) return reply.code(400).send({ error: 'bad_request' });
+    return readAlignment(req.apiKey.selection);
+  });
+
+  app.get('/alignment/board', async (req, reply) => {
+    if (Object.keys(req.query as object).length) return reply.code(400).send({ error: 'bad_request' });
+    const grant = req.apiKey?.selection?.board;
+    const preview = grant && previewBoard(grant.id);
+    if (!preview || preview.revision !== grant.revision) return reply.code(404).send({ error: 'not_found' });
+    return preview.board;
   });
 
   app.post('/drafts', {

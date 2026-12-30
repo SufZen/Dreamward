@@ -244,7 +244,7 @@ export type ProposalEnvelope = z.infer<typeof proposalEnvelopeSchema>;
 
 export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'failed';
 
-export const apiKeyScopeSchema = z.enum(['read', 'write', 'propose']);
+export const apiKeyScopeSchema = z.enum(['read', 'write', 'propose', 'alignment']);
 export type ApiKeyScope = z.infer<typeof apiKeyScopeSchema>;
 
 /** An external agent submits one new item. The server chooses the destination

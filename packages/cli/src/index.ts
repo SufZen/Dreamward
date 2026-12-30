@@ -333,9 +333,10 @@ program
   .option('--require-read', 'require a verified read-only key / נדרש מפתח מאומת לקריאה בלבד')
   .option('--check-only', 'verify read access without exposing content / בדיקת גישה לקריאה ללא חשיפת תוכן')
   .option('--proposals-only', 'submit drafts with a dedicated environment key / שליחת טיוטות בלבד עם מפתח ייעודי ממשתני הסביבה')
-  .action(async (opts: { requireRead?: boolean; checkOnly?: boolean; proposalsOnly?: boolean }) => {
+  .option('--alignment-only', 'read only owner-selected records / קריאת פריטים שנבחרו בלבד')
+  .action(async (opts: { requireRead?: boolean; checkOnly?: boolean; proposalsOnly?: boolean; alignmentOnly?: boolean }) => {
     const { startStdio } = await import('@dreamward/mcp');
-    if (opts.proposalsOnly) return startStdio(opts);
+    if (opts.proposalsOnly || opts.alignmentOnly) return startStdio(opts);
     const cfg = requireConfig({ envOnly: opts.requireRead || opts.checkOnly });
     await startStdio({ baseUrl: cfg.url, apiKey: cfg.apiKey, ...opts });
   });

@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, uploadFile } from '@/lib/api';
+import type { MoodboardText } from '@dreamward/shared';
+import { useMe } from '@/features/auth/useAuth';
 
 export interface Asset {
   id: string;
@@ -53,18 +55,29 @@ export interface Board {
 
 export interface BoardWithItems extends Board {
   items: BoardItem[];
+  textItems: MoodboardText[];
 }
 
-export const useBoards = () => useQuery({ queryKey: ['boards'], queryFn: () => api.get<Board[]>('/moodboards') });
+export const useBoardsKey = () => ['boards', useMe().data?.id] as const;
+export function useBoards() {
+  const queryKey = useBoardsKey();
+  return useQuery({ queryKey, enabled: !!queryKey[1], queryFn: () => api.get<Board[]>('/moodboards') });
+}
 
-export const useBoard = (id: string | undefined) =>
-  useQuery({
-    queryKey: ['board', id],
+export function useBoard(id: string | undefined) {
+  const { data: me } = useMe();
+  return useQuery({
+    queryKey: ['board', me?.id, id],
     queryFn: () => api.get<BoardWithItems>(`/moodboards/${id}`),
-    enabled: !!id,
+    enabled: !!me && !!id,
+    gcTime: 0,
   });
+}
 
-export const useAssets = () => useQuery({ queryKey: ['assets'], queryFn: () => api.get<Asset[]>('/assets') });
+export function useAssets() {
+  const { data: me } = useMe();
+  return useQuery({ queryKey: ['assets', me?.id], enabled: !!me, queryFn: () => api.get<Asset[]>('/assets') });
+}
 
 export function useSaveItems(boardId: string) {
   const qc = useQueryClient();

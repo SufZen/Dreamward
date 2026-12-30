@@ -4,6 +4,7 @@
  * request, migrated once per boot, and kept open for the process lifetime
  * (better-sqlite3 connections cost a few MB each; MAX_USERS is small).
  * ========================================================================= */
+import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { loadEnv } from '../env';
 import { resolveDataDir, userDataRoot, dbPath } from '../lib/paths';
@@ -16,6 +17,8 @@ import { DowngradeError, CorruptDatabaseError } from './upgrade';
 
 export interface UserHandle extends DbHandle {
   userDataRoot: string;
+  /** Open picker forms expire on book replacement or process restart. */
+  bookSession: string;
 }
 
 const handles = new Map<number, UserHandle>();
@@ -31,7 +34,7 @@ export function openUserDb(uid: number): UserHandle {
   try {
     const { db } = configureDb(sqlite);
     migrateUserDb(db, sqlite, { label: `user ${uid}`, snapshotName: `user-${uid}.db` });
-    const handle: UserHandle = { db, sqlite, userDataRoot: root };
+    const handle: UserHandle = { db, sqlite, userDataRoot: root, bookSession: randomUUID() };
     // Idempotent structural seed — backfills section types added in later
     // releases (e.g. identity) into books provisioned before them.
     runWithDbContext({ uid, role: 'user', ...handle }, () => seedStructure());

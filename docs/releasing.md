@@ -68,8 +68,13 @@ branch (tag + `gh release create`); cherry-pick the fix to `main`.
   instance)* with the previous tag).
 - **After a schema change**: the old version will refuse to start on the newer
   data (downgrade guard). Restore the automatic pre-upgrade snapshot with
-  `admin.js restore <BACKUP_DIR>/pre-upgrade/<run> --yes`, then start the old
-  version. `dreamward-ctl rollback` does both.
+  `admin.js restore <BACKUP_DIR>/pre-upgrade/<run> --yes` using the current
+  recovery image before pinning the old version. `dreamward-ctl rollback`
+  performs those steps and leaves api and web stopped for [isolated
+  verification and manual restart](backup-restore.md#offline-verification).
+  Block inbound and outbound traffic and pause external jobs. Normal startup
+  resumes backups and AI routines, so it requires operator approval. Automatic
+  rollback with a snapshot exits with status 2 to signal operator action.
 
 ## Data safety rules (non-negotiable)
 

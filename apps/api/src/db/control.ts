@@ -121,6 +121,7 @@ export const CONTROL_MIGRATIONS: string[] = [
     );
     CREATE INDEX IF NOT EXISTS api_keys_user_idx ON api_keys (user_id);
   `,
+  `ALTER TABLE api_keys ADD COLUMN alignment_selection TEXT;`,
 ];
 
 function migrateControlDb(sqlite: Database.Database): void {

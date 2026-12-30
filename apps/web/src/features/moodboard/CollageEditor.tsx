@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Stage, Layer, Rect, Image as KImage, Transformer } from 'react-konva';
+import { Stage, Layer, Rect, Image as KImage, Text, Transformer } from 'react-konva';
 import type Konva from 'konva';
 import {
   ArrowLeft,
@@ -22,7 +22,7 @@ import { SaveIndicator } from '@/components/SaveIndicator';
 import { api } from '@/lib/api';
 import { useBoard, useAssets, useSaveItems, useUploadAsset, useDeleteAsset, type Asset, type BoardItem } from './hooks';
 import { useImage } from './useImage';
-import { exportBoard, exportAllFormats } from './exporter';
+import { boardLayers, exportBoard, exportAllFormats, textProps } from './exporter';
 import { CropTool, type CropResult } from './CropTool';
 
 function CanvasImage({
@@ -113,13 +113,14 @@ export function CollageEditor() {
   }, [board, items]);
 
   // fit stage to container width
+  const canvasReady = !isLoading && !!board && items !== null;
   useEffect(() => {
     const el = stageWrap.current;
     if (!el) return;
     const obs = new ResizeObserver(() => setViewW(el.clientWidth));
     obs.observe(el);
     return () => obs.disconnect();
-  }, []);
+  }, [canvasReady]);
 
   const assetsById = useMemo(() => new Map((assets ?? []).map((a) => [a.id, a])), [assets]);
 
@@ -169,8 +170,8 @@ export function CollageEditor() {
   const scale = viewW / board.canvasWidth;
   const viewH = board.canvasHeight * scale;
   const bg = (board.background as { color?: string } | null)?.color ?? '#0a0a0f';
-  const maxZ = items.reduce((m, it) => Math.max(m, it.zIndex), 0);
-  const sorted = items.slice().sort((a, b) => a.zIndex - b.zIndex);
+  const sorted = boardLayers(items, board.textItems);
+  const maxZ = sorted.reduce((m, it) => Math.max(m, it.zIndex), 0);
   const cropItem = cropId ? items.find((it) => it.id === cropId) : undefined;
 
   const addAsset = (asset: Asset) => {
@@ -201,7 +202,7 @@ export function CollageEditor() {
 
   const bumpZ = (dir: 1 | -1) => {
     if (!selectedId) return;
-    patchItem(selectedId, { zIndex: dir === 1 ? maxZ + 1 : Math.min(...items.map((i) => i.zIndex)) - 1 });
+    patchItem(selectedId, { zIndex: dir === 1 ? maxZ + 1 : Math.min(...sorted.map((i) => i.zIndex)) - 1 });
   };
 
   const applyTemplate = async (templateId: string) => {
@@ -306,7 +307,7 @@ export function CollageEditor() {
           </>
         )}
 
-        <div className="ms-auto flex items-center gap-1.5">
+        <div className="ms-auto flex flex-wrap items-center gap-1.5">
           <Download size={14} className="text-fg-subtle" />
           {EXPORT_FORMATS.map((f) => (
             <Button key={f.id} variant="secondary" size="sm" disabled={exporting} onClick={() => doExport(f.id)}>
@@ -351,7 +352,9 @@ export function CollageEditor() {
                 />
               ) : (
                 <>
-                  {sorted.map((it) => (
+                  {sorted.map((it) => 'text' in it ? (
+                    <Text key={'text-' + it.id} {...textProps(it)} listening={false} />
+                  ) : (
                     <CanvasImage
                       key={it.id}
                       item={it}

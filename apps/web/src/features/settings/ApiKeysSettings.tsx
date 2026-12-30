@@ -7,13 +7,22 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, CalendarDays, Check, Copy, Plug, ShieldAlert, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, Input, cn } from '@dreamward/design-system';
-import type { ApiKeyScope, Label } from '@dreamward/shared';
+import type { AlignmentSelection, ApiKeyScope, Label } from '@dreamward/shared';
+import { AlignmentPicker, SelectionDetails } from './AlignmentPicker';
+import { useMe } from '@/features/auth/useAuth';
 import { ProposalCard } from '@/features/assistant/ProposalCard';
 import { usePendingAgentDrafts } from '@/features/assistant/useProposals';
 import { api } from '@/lib/api';
 import { useLang } from '@/lib/lang';
 
 const SCOPES: Record<ApiKeyScope, { label: Label; help: Label }> = {
+  alignment: {
+    label: { he: 'קריאת פריטים שנבחרו', en: 'Selected records only' },
+    help: {
+      he: 'רק הפריטים שסומנו, כולל עדכונים עתידיים בהם. מהפרק ישותפו הכותרת, הכוונה, תחומי המיקוד והתאריכים. היומן, הזיכרונות, התמונות והתיאורים של מטרות ופעולות נשארים פרטיים. אין כתיבה. כדי לשנות את הבחירה יש לבטל את המפתח וליצור חדש.',
+      en: 'Share only checked records, including future edits. Chapter access includes its title, intention, focus areas and dates. Journal, memories, images and goal or action descriptions stay private. Read only. Revoke and replace the key to change your selection.',
+    },
+  },
   read: {
     label: { he: 'קריאה בלבד', en: 'Read-only' },
     help: {
@@ -41,7 +50,7 @@ interface ApiKeyPublic {
   id: number;
   name: string;
   scope: ApiKeyScope;
-  tokenPrefix: string;
+  selection?: AlignmentSelection;
   createdAt: number;
   lastUsedAt: number | null;
   revokedAt: number | null;
@@ -58,7 +67,9 @@ interface ActivityRow {
   status: number;
 }
 
-const useApiKeys = () => useQuery({ queryKey: ['api-keys'], queryFn: () => api.get<ApiKeyPublic[]>('/api-keys') });
+const useApiKeys = (uid?: number) => useQuery({
+  queryKey: ['api-keys', uid], enabled: !!uid, gcTime: 0, staleTime: 0, queryFn: () => api.get<ApiKeyPublic[]>('/api-keys'),
+});
 const useAgentActivity = () =>
   useQuery({ queryKey: ['agent-activity'], queryFn: () => api.get<ActivityRow[]>('/agent-activity?limit=50') });
 
@@ -66,18 +77,20 @@ export function ApiKeysSettings() {
   const { lang } = useLang();
   const he = lang === 'he';
   const qc = useQueryClient();
-  const { data: keys, isError: keysError } = useApiKeys();
+  const { data: me } = useMe();
+  const { data: keys, isError: keysError } = useApiKeys(me?.id);
   const [name, setName] = useState('');
-  const [scope, setScope] = useState<ApiKeyScope>('read');
-  const [newToken, setNewToken] = useState<string | null>(null);
+  const [scope, setScope] = useState<ApiKeyScope>('alignment');
+  const [issued, setIssued] = useState<{ token: string; key: ApiKeyPublic } | null>(null);
+  const newToken = issued?.token;
   const [copied, setCopied] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
 
   const create = useMutation({
-    mutationFn: (vars: { name: string; scope: ApiKeyScope }) =>
+    mutationFn: (vars: { name: string; scope: ApiKeyScope; selection?: AlignmentSelection; bookSession?: string }) =>
       api.post<{ token: string; key: ApiKeyPublic }>('/api-keys', vars),
     onSuccess: (res) => {
-      setNewToken(res.token);
+      setIssued(res);
       setCopied(false);
       setName('');
       qc.invalidateQueries({ queryKey: ['api-keys'] });
@@ -85,7 +98,10 @@ export function ApiKeysSettings() {
   });
   const revoke = useMutation({
     mutationFn: (id: number) => api.del(`/api-keys/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['api-keys'] }),
+    onSuccess: (_, id) => {
+      setIssued((current) => current?.key.id === id ? null : current);
+      return qc.invalidateQueries({ queryKey: ['api-keys'] });
+    },
   });
 
   const copyToken = async () => {
@@ -108,10 +124,11 @@ export function ApiKeysSettings() {
       </p>
 
       {/* one-time token reveal */}
-      {newToken && (
+      {issued && (
         <div className="mb-4 rounded-md border border-warning bg-warning-soft p-3">
           <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
             <ShieldAlert size={14} />
+            {SCOPES[issued.key.scope].label[lang]} ·
             {he ? 'העתק עכשיו — המפתח לא יוצג שוב:' : 'Copy now — this key will not be shown again:'}
           </p>
           <div className="flex items-center gap-2">
@@ -121,7 +138,7 @@ export function ApiKeysSettings() {
             <Button size="sm" variant="secondary" onClick={copyToken}>
               {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? (he ? 'הועתק' : 'Copied') : he ? 'העתק' : 'Copy'}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setNewToken(null)}>
+            <Button size="sm" variant="ghost" onClick={() => setIssued(null)}>
               {he ? 'סגור' : 'Dismiss'}
             </Button>
           </div>
@@ -132,7 +149,7 @@ export function ApiKeysSettings() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim()) create.mutate({ name: name.trim(), scope });
+          if (name.trim() && !create.isPending && scope !== 'alignment') create.mutate({ name: name.trim(), scope });
         }}
         className="flex flex-col gap-2 sm:flex-row"
       >
@@ -147,7 +164,8 @@ export function ApiKeysSettings() {
         />
         <select
           value={scope}
-          onChange={(e) => setScope(e.target.value as ApiKeyScope)}
+          disabled={create.isPending}
+          onChange={(e) => { setScope(e.target.value as ApiKeyScope); create.reset(); }}
           className="rz-select h-9 rounded-md border border-border bg-surface ps-2 text-sm text-foreground"
           aria-label={he ? 'הרשאות המפתח' : 'Key scope'}
           aria-describedby="agent-key-scope"
@@ -156,13 +174,16 @@ export function ApiKeysSettings() {
             <option key={value} value={value}>{label[lang]}</option>
           ))}
         </select>
-        <Button type="submit" disabled={!name.trim() || create.isPending}>
+        {scope !== 'alignment' && <Button type="submit" disabled={!name.trim() || create.isPending}>
           {he ? 'צור מפתח' : 'Create key'}
-        </Button>
+        </Button>}
       </form>
       <p id="agent-key-scope" className="mb-4 mt-2 text-sm text-fg-muted" aria-live="polite">
         {SCOPES[scope].help[lang]}
       </p>
+      {scope === 'alignment' && !!name.trim() && <AlignmentPicker key={me?.id}
+        disabled={!name.trim() || create.isPending}
+        onCreate={(selection, bookSession) => create.mutate({ name: name.trim(), scope, selection, bookSession })} />}
       {create.isError && <p role="alert" className="text-sm text-danger">{he ? 'יצירת המפתח נכשלה.' : 'Could not create the key.'}</p>}
       {revoke.isError && <p role="alert" className="text-sm text-danger">{he ? 'ביטול המפתח נכשל.' : 'Could not revoke the key.'}</p>}
 
@@ -180,14 +201,14 @@ export function ApiKeysSettings() {
                   {k.name}
                 </p>
                 <p className="text-xs text-fg-subtle">
-                  <code dir="ltr" className="font-mono">{k.tokenPrefix}…</code>
-                  {' · '}
+                  <bdi>#{k.id}</bdi>{' · '}
                   {k.lastUsedAt
                     ? (he ? 'שימוש אחרון ' : 'Last used ') + new Date(k.lastUsedAt).toLocaleString()
                     : he
                       ? 'טרם נעשה שימוש'
                       : 'Never used'}
                 </p>
+                {k.selection && <SelectionDetails saved={k.selection} />}
               </div>
               <Badge variant={k.scope === 'write' ? 'warning' : 'neutral'}>
                 {SCOPES[k.scope].label[lang]}
@@ -232,18 +253,19 @@ function PendingAgentDrafts() {
       <h3 id="agent-drafts" className="mb-2 text-sm font-medium">
         {he ? 'טיוטות מסוכנים שממתינות לאישורך' : 'Agent drafts awaiting your review'}
       </h3>
-      {drafts.isError ? (
+      {drafts.isError && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-danger">
           {he ? 'טעינת הטיוטות נכשלה.' : 'Could not load drafts.'}
           <Button size="sm" variant="secondary" onClick={() => drafts.refetch()} loading={drafts.isFetching}>
             {he ? 'נסה שוב' : 'Try again'}
           </Button>
         </div>
-      ) : drafts.isPending ? (
+      )}
+      {drafts.isPending && (
         <p role="status" className="text-sm text-fg-muted">{t('loading')}</p>
-      ) : drafts.data.length ? (
-        drafts.data.map((draft) => <ProposalCard key={draft.id} proposal={draft} />)
-      ) : (
+      )}
+      {drafts.data?.map((draft) => <ProposalCard key={draft.id} proposal={draft} />)}
+      {drafts.isSuccess && !drafts.data.length && (
         <p role="status" className="text-sm text-fg-muted">{he ? 'אין טיוטות ממתינות.' : 'No pending drafts.'}</p>
       )}
     </section>

@@ -32,7 +32,9 @@ const listItems = z.array(z.object({ text: z.string() }));
 
 const OPS: Op[] = [
   // agent helpers
-  { method: 'get', path: '/whoami', tag: 'Agent', summary: 'Key scope and server version (account omitted for proposal keys)', response: z.object({ user: z.object({ id: z.number(), email: z.string() }).nullable(), key: z.object({ name: z.string().nullable(), scope: S.apiKeyScopeSchema }), server: z.object({ version: z.string(), schema: z.number() }) }) },
+  { method: 'get', path: '/whoami', tag: 'Agent', summary: 'Key scope and server version (account omitted for dedicated keys)', response: z.object({ user: z.object({ id: z.number(), email: z.string() }).nullable(), key: z.object({ name: z.string().nullable(), scope: S.apiKeyScopeSchema }), server: z.object({ version: z.string(), schema: z.number() }) }) },
+  { method: 'get', path: '/alignment', tag: 'Agent', summary: 'Owner-selected records and selected-action progress (alignment key only)', response: S.alignmentSchema },
+  { method: 'get', path: '/alignment/board', tag: 'Agent', summary: 'Selected board revision, text and layout only (alignment key only)', response: S.selectedBoardSchema },
   { method: 'post', path: '/drafts', tag: 'Agent', summary: 'Submit an insight or action for owner review', propose: true, body: S.agentDraftSchema, response: S.agentDraftReceiptSchema },
   { method: 'get', path: '/overview', tag: 'Agent', summary: 'The whole book as compact markdown (best context)', query: { detail: z.enum(['minimal', 'compact', 'full']).optional() }, response: z.object({ markdown: z.string(), version: z.number(), detail: z.string() }) },
   { method: 'get', path: '/search', tag: 'Agent', summary: 'Full-text search across the book', query: { q: z.string(), limit: z.number().int().optional() } },
@@ -96,7 +98,7 @@ export function openApiDocument(): unknown {
   const bearer = registry.registerComponent('securitySchemes', 'apiKey', {
     type: 'http',
     scheme: 'bearer',
-    description: 'From Settings → AI agent access. Read and write keys use lbk_. Proposal keys (dwp_) allow only GET /whoami and POST /drafts.',
+    description: 'From Settings → AI agent access. Read and write keys use lbk_. Proposal keys (dwp_) allow only GET /whoami and POST /drafts. Selection keys (dwa_) allow only GET /whoami, /alignment and /alignment/board.',
   });
   for (const op of OPS) {
     const params = [...op.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
@@ -118,6 +120,7 @@ export function openApiDocument(): unknown {
         200: { description: 'OK', content: op.response ? { 'application/json': { schema: op.response } } : undefined },
         401: { description: 'Missing or invalid API key' },
         403: { description: 'Insufficient key scope' },
+        ...(op.path === '/alignment/board' ? { 404: { description: 'No matching selected board revision' } } : {}),
         ...(op.propose ? {
           400: { description: 'Invalid draft' },
           409: { description: 'Same key and sourceRef submitted with different content' },

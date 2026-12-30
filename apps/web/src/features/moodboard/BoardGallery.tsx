@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useUndoableDelete } from '@/lib/useUndoableDelete';
 import { useLang } from '@/lib/lang';
-import { useBoards, useCreateBoard, type Board } from './hooks';
+import { useBoards, useBoardsKey, useCreateBoard, type Board } from './hooks';
 
 export function BoardGallery() {
   const { t, lang } = useLang();
@@ -86,7 +86,7 @@ function BoardCard({ board: b }: { board: Board }) {
       toast(he ? 'שם הלוח עודכן' : 'Board renamed', { tone: 'success' });
     },
   });
-  const del = useUndoableDelete<Board>({ queryKey: ['boards'], remove: (id) => api.del(`/moodboards/${id}`) });
+  const del = useUndoableDelete<Board>({ queryKey: useBoardsKey(), remove: (id) => api.del(`/moodboards/${id}`) });
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();

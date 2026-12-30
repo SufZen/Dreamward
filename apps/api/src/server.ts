@@ -164,7 +164,7 @@ export async function buildServer() {
         if (!info.isFile()) return reply.code(404).send({ error: 'not_found' });
         reply.header('Content-Type', MEDIA_TYPES[extname(abs).toLowerCase()] ?? 'application/octet-stream');
         reply.header('Content-Length', info.size);
-        reply.header('Cache-Control', 'private, max-age=86400');
+        reply.header('Cache-Control', 'private, no-store');
         return reply.send(createReadStream(abs));
       } catch {
         return reply.code(404).send({ error: 'not_found' });
@@ -194,15 +194,19 @@ export async function buildServer() {
   await app.register(
     async (scoped) => {
       scoped.addHook('onRequest', scoped.requireApiKey);
-      // Proposal credentials have an independent, closed allowlist. Check the
+      // Dedicated credentials have independent, closed allowlists. Check the
       // matched route before parsing a body or opening the user's workspace.
       scoped.addHook('onRequest', async (req, reply) => {
         const scope = req.apiKey?.scope;
         const route = req.routeOptions.url;
-        if (scope === 'propose') {
+        const alignment = route === '/api/v1/alignment' || route === '/api/v1/alignment/board';
+        if (scope === 'alignment') {
+          reply.header('Cache-Control', 'private, no-store');
+          if (req.method === 'GET' && (route === '/api/v1/whoami' || alignment)) return;
+        } else if (scope === 'propose') {
           if (req.method === 'GET' && route === '/api/v1/whoami') return;
           if (req.method === 'POST' && route === '/api/v1/drafts') return;
-        } else if (route !== '/api/v1/drafts') {
+        } else if (!alignment && route !== '/api/v1/drafts') {
           if (scope === 'write' || (scope === 'read' && ['GET', 'HEAD'].includes(req.method))) return;
         }
         return reply.code(403).send({ error: 'insufficient_scope' });

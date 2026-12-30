@@ -20,7 +20,15 @@ export function computeGoalProgress(now = Date.now()): Map<string, GoalProgress>
   const db = getDb();
   const goals = db.select().from(schema.goals).all();
   const actions = db.select().from(schema.actions).where(isNull(schema.actions.deletedAt)).all();
+  return rollupProgress(goals, actions, now);
+}
 
+/** Callers with narrower access must filter both inputs before aggregating. */
+export function rollupProgress(
+  goals: Pick<typeof schema.goals.$inferSelect, 'id' | 'status' | 'createdAt' | 'targetDate'>[],
+  actions: Pick<typeof schema.actions.$inferSelect, 'goalId' | 'status' | 'completedAt' | 'updatedAt' | 'createdAt'>[],
+  now: number,
+): Map<string, GoalProgress> {
   const byGoal = new Map<string, typeof actions>();
   for (const a of actions) {
     if (!a.goalId) continue;

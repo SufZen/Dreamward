@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { APP_VERSION } from '../version';
 import { backupsRoot, dbPath } from '../lib/paths';
+import { revokeBookSelections } from '../lib/apiKeys';
 import { bundledMigrations } from '../db/migrate';
 import { integrityCheck } from '../db/upgrade';
 import { closeUserDb, openUserDb } from '../db/registry';
@@ -183,6 +184,10 @@ export function importAccount(uid: number, archive: Uint8Array): { manifest: Exp
     mkdirSync(previous, { recursive: true });
     const previousDb = join(previous, 'lifebook.db');
     handle.sqlite.exec(`VACUUM INTO '${previousDb.replace(/'/g, "''")}'`);
+    // File replacement and control.db cannot commit atomically. Revoke after
+    // validation and backup but BEFORE swapping files, even if a crash or a
+    // later rollback means the owner needs to select records again.
+    revokeBookSelections(uid);
     closeUserDb(uid);
 
     const live = dbPath(root);

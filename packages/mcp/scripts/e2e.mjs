@@ -34,10 +34,10 @@ async function createKey(cookie, scope) {
   return (await res.json()).token;
 }
 
-async function connect(apiKey) {
+async function connect(apiKey, args = []) {
   const client = new Client({ name: 'dreamward-e2e', version: '0.0.0' });
   await client.connect(
-    new StdioClientTransport({ command: process.execPath, args: [bin], env: { ...process.env, DREAMWARD_URL: base, DREAMWARD_API_KEY: apiKey }, stderr: 'ignore' }),
+    new StdioClientTransport({ command: process.execPath, args: [bin, ...args], env: { DREAMWARD_URL: base, DREAMWARD_API_KEY: apiKey }, stderr: 'ignore' }),
   );
   return client;
 }
@@ -98,5 +98,36 @@ console.log(`read key: ${readTools.length} tools`);
 assert.ok(readTools.every((t) => t.annotations.readOnlyHint), 'read key exposes only read-only tools');
 assert.ok(!readTools.some((t) => t.name === 'create_goal'));
 await r.close();
+
+// Restricted profile on the same account after the full digest was read.
+const selection = { chapterId: JSON.parse(text(chapter)).id, sectionIds: [], visionIds: [], goalIds: [], actions: [], board: null };
+const { bookSession } = await (await fetch(`${base}/api/api-keys/alignment-options`, { headers: { cookie } })).json();
+const issued = await fetch(`${base}/api/api-keys`, {
+  method: 'POST', headers: { cookie, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'e2e-selection', scope: 'alignment', selection, bookSession }),
+});
+assert.equal(issued.status, 200);
+const { token, key } = await issued.json();
+const selected = await connect(token, ['--alignment-only']);
+try {
+  const listed = (await selected.listTools()).tools;
+  assert.deepEqual(listed.map((t) => t.name).sort(), ['get_access_status', 'get_alignment', 'get_selected_board']);
+  assert.ok(listed.every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint && !t.annotations.openWorldHint));
+  assert.equal(selected.getServerCapabilities().resources, undefined);
+  assert.equal(selected.getServerCapabilities().prompts, undefined);
+  await assert.rejects(selected.readResource({ uri: 'dreamward://overview' }));
+  const call = (name, args = {}) => selected.callTool({ name, arguments: args });
+  assert.equal(JSON.parse(text(await call('get_access_status'))).scope, 'alignment');
+  const result = await call('get_alignment');
+  assert.equal(JSON.parse(text(result)).chapter.title, 'E2E season');
+  assert.equal(JSON.parse(text(result)).suggestion.daily, null);
+  assert.ok(!text(result).includes('moving abroad'));
+  assert.ok((await call('get_selected_board')).isError);
+  assert.ok((await call('get_alignment', { detail: 'full' })).isError);
+  assert.equal((await fetch(`${base}/api/api-keys/${key.id}`, { method: 'DELETE', headers: { cookie } })).status, 200);
+  for (const tool of listed) assert.ok((await call(tool.name)).isError);
+} finally {
+  await selected.close();
+}
 
 console.log('MCP e2e OK');
