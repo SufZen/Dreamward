@@ -50,12 +50,12 @@ export function displayPrefix(token: string): string {
   return token.slice(0, PREFIX_DISPLAY_LEN);
 }
 
-/** Selection IDs are meaningful only in the book the owner reviewed. */
-export function revokeBookSelections(uid: number): void {
+/** A control restore must expire every selection in the incoming copy. */
+export function revokeBookSelections(uid: number | 'all', db = getControlDb()): void {
   const { apiKeys } = controlSchema;
-  getControlDb().update(apiKeys)
+  db.update(apiKeys)
     .set({ revokedAt: Date.now(), alignmentSelection: null })
-    .where(and(eq(apiKeys.userId, uid), eq(apiKeys.scope, 'alignment'), isNull(apiKeys.revokedAt)))
+    .where(and(uid === 'all' ? undefined : eq(apiKeys.userId, uid), eq(apiKeys.scope, 'alignment'), isNull(apiKeys.revokedAt)))
     .run();
 }
 

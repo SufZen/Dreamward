@@ -178,7 +178,11 @@ The automatic control snapshot alone is insufficient for a full restore.
 An older server normally refuses the newer control schema. Replacing only the
 application image cannot roll it back. Stop writes, keep a current backup and
 follow the [restore guide](backup-restore.md) with a matching pre-upgrade
-snapshot and application version. Keep inbound access disabled until the
-owner reconciles later changes and re-applies revocations. Restoring a
-snapshot can reactivate a key revoked after that snapshot. Test the revoked
-keys again before reconnecting. Do not bypass the downgrade guard.
+snapshot and application version. Restoring a single book with this version
+revokes its selected keys. Restoring the control DB expires all selected
+keys in a staging copy. Other scopes can regain permissions revoked since
+the snapshot. Keep inbound access disabled until the operator reconciles
+changes to keys, accounts and invitations and reapplies revocations.
+Without a verified history, revoke and reissue every potentially affected
+key. Test that revoked keys fail before reconnecting. Do not bypass the
+downgrade guard.

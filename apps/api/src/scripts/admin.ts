@@ -14,9 +14,11 @@
  *   import-user <uid> <file.zip> --yes   replace an account's book with an export
  * ========================================================================= */
 import Database from 'better-sqlite3';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadEnv } from '../env';
+import { revokeBookSelections } from '../lib/apiKeys';
 import { APP_VERSION } from '../version';
 import { backupsRoot, dbPath, resolveDataDir, userDataRoot, usersRoot } from '../lib/paths';
 import { controlDbPath, controlSchema, getControlDb, openControlDb, CONTROL_MIGRATIONS } from '../db/control';
@@ -50,6 +52,19 @@ function boot() {
 function userIds(): number[] {
   const root = usersRoot(dataRoot);
   return existsSync(root) ? readdirSync(root).filter((d) => /^\d+$/.test(d)).map(Number).sort((a, b) => a - b) : [];
+}
+
+/** Offline only. Calling boot() here would upgrade a rollback snapshot. */
+function expireRestoreSelections(file: string, uid: number | 'all') {
+  const sqlite = new Database(file, { fileMustExist: true });
+  try {
+    const columns = sqlite.pragma('table_info(api_keys)') as { name: string }[];
+    if (columns.some((c) => c.name === 'alignment_selection')) {
+      revokeBookSelections(uid, drizzle(sqlite, { schema: controlSchema }));
+    }
+  } finally {
+    sqlite.close();
+  }
 }
 
 async function main() {
@@ -133,7 +148,26 @@ async function main() {
         console.log(`  restored ${to}`);
       };
 
-      if (onlyUser === null && existsSync(join(src, 'control.db'))) put(join(src, 'control.db'), controlDbPath(dataRoot));
+      const control = controlDbPath(dataRoot);
+      const restoreControl = onlyUser === null && existsSync(join(src, 'control.db'));
+      if (restoreControl) {
+        console.warn(
+          'Restoring control revokes all selected access keys. Other credentials can become active again. ' +
+          'Keep the service isolated. Reapply later revocations and changes to keys, accounts and invites. ' +
+          'If history or key counts are incomplete, revoke and reissue all potentially affected keys before reconnecting.',
+        );
+        // Never mutate the backup or install a control DB containing active
+        // selections, even if the process stops before all books are restored.
+        const stage = mkdtempSync(join(safety, 'incoming-'));
+        try {
+          const incoming = controlDbPath(stage);
+          copyFileSync(join(src, 'control.db'), incoming);
+          expireRestoreSelections(incoming, 'all');
+          put(incoming, control);
+        } finally {
+          rmSync(stage, { recursive: true, force: true });
+        }
+      }
       // Layouts: snapshots → users/<uid>/lifebook.db (+assets); pre-upgrade → user-<uid>.db
       const candidates = new Map<number, { db: string; assets: string | null }>();
       if (existsSync(join(src, 'users'))) {
@@ -150,6 +184,10 @@ async function main() {
       for (const [uid, c] of candidates) {
         if (onlyUser !== null && uid !== onlyUser) continue;
         const root = userDataRoot(dataRoot, uid);
+        if (!restoreControl && existsSync(control)) {
+          expireRestoreSelections(control, uid);
+          console.log(`  selected access revoked for user ${uid}`);
+        }
         put(c.db, dbPath(root));
         if (c.assets && existsSync(c.assets)) {
           cpSync(join(root, 'assets'), join(safety, `user-${uid}-assets`), { recursive: true });
@@ -158,7 +196,7 @@ async function main() {
           console.log(`  restored assets for user ${uid}`);
         }
       }
-      console.log(`Done. The overwritten files were saved to ${safety}. Start the server again.`);
+      console.log(`Done. The overwritten files were saved to ${safety}. Verify access in isolation before reconnecting.`);
       break;
     }
     case 'export-user': {

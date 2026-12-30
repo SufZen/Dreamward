@@ -102,6 +102,26 @@ docker compose exec api node dist/scripts/admin.js <command>
 
 ## Restoring
 
+Keep the service isolated throughout recovery. Start it privately for
+verification before allowing clients to reconnect. The restore command
+in this version expires selected access when a book is replaced.
+
+- With `--user N`, or a folder containing only book files, the command
+  revokes selected access for each affected account before replacing its
+  book. Other accounts and key scopes keep their existing permissions.
+- When restoring `control.db`, the command revokes **all** selected access
+  in a staging copy before installation. It leaves the source backup intact
+  and does not migrate older snapshots. Owners must select records again
+  and issue new keys.
+- **Other permissions return to their state at the time of the backup.**
+  A later revocation of a read, write, calendar or draft key can be lost.
+  Before reopening access, compare and reapply every subsequent change to
+  keys, accounts and invitations. If the revocation history is incomplete
+  or the number of affected keys is unknown, revoke and reissue all
+  potentially affected keys. Verify disabled accounts, expired or withdrawn
+  invites and rejected credentials before reconnecting. Older restore
+  commands and manual file copies require this review for every scope.
+
 ### A whole installation (e.g. roll back an upgrade)
 
 ```bash
@@ -110,6 +130,7 @@ docker compose stop api
 docker compose run --rm api node dist/scripts/admin.js backups
 docker compose run --rm api node dist/scripts/admin.js restore /backups/pre-upgrade/<folder> --yes
 # if you are undoing an upgrade, also pin the previous image version in .env
+# keep ingress disabled until recovery checks and permission review pass
 docker compose up -d
 ```
 
@@ -121,6 +142,7 @@ a restore itself can be undone.
 ```bash
 docker compose stop api
 docker compose run --rm api node dist/scripts/admin.js restore /backups/snapshots/<folder> --user 3 --yes
+# verify access in isolation before reconnecting
 docker compose up -d
 ```
 
@@ -129,11 +151,15 @@ docker compose up -d
 In the app: **Settings → Your data → Import a book** with a previously
 downloaded export. The current book is moved to `BACKUP_DIR/pre-import/` (never
 deleted). An export from an older version is upgraded on import; an export
-from a *newer* version is refused until the server is upgraded.
+from a *newer* version is refused until the server is upgraded. Both the
+app and `import-user` revoke that account's selected keys after validation
+and backup, before swapping files. If the swap fails, issue fresh keys.
+Review other active keys before import because they keep their permissions.
 
 ## Disaster recovery (new machine)
 
 1. Install as usual (see the self-hosting guide).
 2. Restore your saved `.env` (same `JWT_SECRET` / `KEY_ENCRYPTION_SECRET`).
 3. Copy your off-site `BACKUP_DIR` to the new backup volume.
-4. `admin.js restore <latest snapshot> --yes`, then start the stack.
+4. Run `admin.js restore <latest snapshot> --yes`. Start the stack in
+   isolation and complete the [permission review](#restoring) before reconnecting.
