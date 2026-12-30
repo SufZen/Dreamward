@@ -27,7 +27,15 @@ export function getActiveProvider(): ProviderConfig | null {
     .orderBy(desc(schema.llmProviders.updatedAt))
     .limit(1)
     .get();
-  return row ? toConfig(row) : null;
+  if (!row) return null;
+  const config = toConfig(row);
+  config.assertActive = () => {
+    const providers = schema.llmProviders;
+    const saved = getDb().select({ active: providers.isActive, url: providers.baseUrl })
+      .from(providers).where(eq(providers.id, config.id)).get();
+    if (!saved?.active || saved.url !== config.baseUrl) throw new Error('no_provider');
+  };
+  return config;
 }
 
 /** Should the agent loop attempt native tool-calling for this provider? */

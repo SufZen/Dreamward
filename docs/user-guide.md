@@ -146,7 +146,7 @@ how access is configured. Use **Test** for a provider or check recent
 agent activity to see evidence of use.
 
 Choose **Without AI → Turn off Clarity** to stop new Clarity calls and
-keep saved providers. Your routine settings remain in place and can run
+keep saved providers. A request already sent may still finish. Your routine settings remain in place and can run
 again when you activate a provider. **Own agent** and **REST API** share
 the key list. To stop external access, revoke the relevant keys there,
 including any calendar feed you no longer need.

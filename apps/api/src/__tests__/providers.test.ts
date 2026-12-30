@@ -3,7 +3,7 @@
  * outbound headers, and per-user usage — against a local fake
  * OpenAI-compatible server.
  * ========================================================================= */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -174,9 +174,57 @@ describe('kind-managed providers', () => {
     expect(adapterFor('openai-codex')).toMatchObject({ nativeTools: true, probeTools: false, userBaseUrl: false });
     expect(adapterFor('openai-compat')).toMatchObject({ probeTools: true, userBaseUrl: true });
   });
+
+  it('checks the selection again before retrying the experimental adapter', async () => {
+    let active = true;
+    const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      active = false;
+      return new Response('instructions unsupported', { status: 400 });
+    });
+    try {
+      await expect(chatOnce({
+        id: 'fixture', name: 'Fixture', kind: 'openai-codex', baseUrl: fakeUrl, apiKey: null,
+        model: 'fixture', toolsMode: 'off', toolsDetected: null, contextLength: null,
+        oauthJson: JSON.stringify({ expiresAt: Date.now() + 120_000 }),
+        assertActive() { if (!active) throw new Error('no_provider'); },
+      }, { messages: [{ role: 'user', content: 'test' }] })).rejects.toThrow('no_provider');
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      send.mockRestore();
+    }
+  });
 });
 
 describe('outbound calls', () => {
+  it.each(['tools', 'fallback', 'retry', 'switch'])('stops an ongoing routine on deactivation or switch (%s)', async (scenario) => {
+    const add = async (name: string) => (await api('POST', '/llm/providers', {
+      name, baseUrl: fakeUrl, model: 'alpha-model', toolsMode: 'on',
+    })).json().id as string;
+    const id = await add('Routine fixture');
+    const other = await add('Other fixture');
+    await api('POST', '/llm/providers/' + id + '/activate');
+    const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      if (send.mock.calls.length > 1) throw new Error('unexpected second request');
+      const change = scenario === 'switch' ? other + '/activate' : id + '/deactivate';
+      expect((await api('POST', '/llm/providers/' + change)).statusCode).toBe(200);
+      if (scenario === 'fallback') return new Response('unsupported tools', { status: 400 });
+      if (scenario === 'retry') return new Response('unsupported stream_options', { status: 400 });
+      const delta = scenario === 'switch' ? { content: 'Finished' }
+        : { tool_calls: [{ index: 0, id: 'step', function: { name: 'list_goals', arguments: '{}' } }] };
+      return new Response('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n');
+    });
+    try {
+      const result = await api('POST', '/routines/daily_plan/run');
+      expect(result.statusCode).toBe(409);
+      expect(result.json()).toEqual({ error: 'no_provider' });
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      send.mockRestore();
+    }
+    // A manual test uses a fixed probe, independent of Clarity's active provider.
+    expect((await api('POST', '/llm/providers/' + id + '/test')).json().ok).toBe(true);
+  });
+
   it('sends OpenRouter attribution headers only to OpenRouter', async () => {
     seenHeaders.length = 0;
     await runAsUser(1, 'admin', () =>
