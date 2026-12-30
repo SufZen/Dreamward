@@ -125,7 +125,11 @@ export function ConnectionCenter() {
         )}
       </Card>
       {current === 'clarity' && <><AiSettings /><RoutinesSettings /></>}
-      {external && <InboxEdits.Provider key={me?.id} value={edits}><ApiKeysSettings /></InboxEdits.Provider>}
+      {external && (
+        <InboxEdits.Provider key={me?.id} value={edits}>
+          <ApiKeysSettings key={current} />
+        </InboxEdits.Provider>
+      )}
     </section>
   );
 }

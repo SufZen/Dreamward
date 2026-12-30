@@ -5,6 +5,17 @@ import type { ProviderConfig } from './types';
 
 export function toConfig(row: typeof schema.llmProviders.$inferSelect): ProviderConfig {
   return {
+    // A manual test can start on an inactive row. Both tests and active turns
+    // must still refer to the same settings before any follow-up or tool update.
+    assertActive() {
+      const providers = schema.llmProviders;
+      const saved = getDb().select().from(providers).where(eq(providers.id, row.id)).get();
+      // Compare ciphertext directly. Tool discovery and OAuth refresh also change updatedAt.
+      if (!saved || saved.isActive !== row.isActive || saved.baseUrl !== row.baseUrl || saved.apiKey !== row.apiKey ||
+          saved.model !== row.model || saved.toolsMode !== row.toolsMode || saved.contextLength !== row.contextLength) {
+        throw new Error('no_provider');
+      }
+    },
     id: row.id,
     name: row.name,
     kind: (row.kind ?? 'openai-compat') as ProviderConfig['kind'],
@@ -27,19 +38,7 @@ export function getActiveProvider(): ProviderConfig | null {
     .orderBy(desc(schema.llmProviders.updatedAt))
     .limit(1)
     .get();
-  if (!row) return null;
-  const config = toConfig(row);
-  config.assertActive = () => {
-    const providers = schema.llmProviders;
-    const saved = getDb().select().from(providers).where(eq(providers.id, row.id)).get();
-    // Compare the stored ciphertext directly. Tool discovery and OAuth refresh
-    // also change updatedAt, but do not change the owner's provider settings.
-    if (!saved?.isActive || saved.baseUrl !== row.baseUrl || saved.apiKey !== row.apiKey ||
-        saved.model !== row.model || saved.toolsMode !== row.toolsMode || saved.contextLength !== row.contextLength) {
-      throw new Error('no_provider');
-    }
-  };
-  return config;
+  return row ? toConfig(row) : null;
 }
 
 /** Should the agent loop attempt native tool-calling for this provider? */
@@ -51,10 +50,11 @@ export function resolveToolSupport(provider: ProviderConfig): boolean {
 }
 
 /** Persist a runtime tools-capability discovery (downgrade/upgrade). */
-export function persistToolsDetected(providerId: string, detected: boolean): void {
+export function persistToolsDetected(provider: ProviderConfig, detected: boolean): void {
+  provider.assertActive?.();
   const db = getDb();
   db.update(schema.llmProviders)
     .set({ toolsDetected: detected ? 1 : 0, updatedAt: Date.now() })
-    .where(eq(schema.llmProviders.id, providerId))
+    .where(eq(schema.llmProviders.id, provider.id))
     .run();
 }

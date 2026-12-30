@@ -370,7 +370,8 @@ function PlanWeek({ actions }: { actions: Action[] }) {
   // Keep unlinked steps in their usual order after the goal-linked suggestions.
   const candidates = open.filter((a) => !onWeek.includes(a.id))
     .sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size));
-  const visible = candidates.filter((a, i) => showAll || i < 12 || chosen.has(a.id));
+  const failedId = update.isError ? update.variables.id : undefined;
+  const visible = candidates.filter((a, i) => showAll || i < 12 || chosen.has(a.id) || a.id === failedId);
   const goalTitle = new Map((goals ?? []).map((g) => [g.id, g.title]));
 
   const toggle = (a: Action) => {
@@ -379,13 +380,14 @@ function PlanWeek({ actions }: { actions: Action[] }) {
       toast(he ? 'שלושה צעדים נוספים לשבוע זה מספיק. אפשר להחליף אחד.' : 'Three more steps is plenty for a week. Swap one out.');
       return;
     }
-    setChosen((prev) => {
-      const n = new Map(prev);
-      if (on) n.set(a.id, a.dueDate);
-      else n.delete(a.id);
-      return n;
+    update.mutate({ id: a.id, dueDate: on ? deadline : chosen.get(a.id) ?? null }, {
+      onSuccess: () => setChosen((prev) => {
+        const next = new Map(prev);
+        if (on) next.set(a.id, a.dueDate);
+        else next.delete(a.id);
+        return next;
+      }),
     });
-    update.mutate({ id: a.id, dueDate: on ? deadline : chosen.get(a.id) ?? null });
   };
 
   if (open.length === 0)
@@ -400,7 +402,8 @@ function PlanWeek({ actions }: { actions: Action[] }) {
       type="button"
       role={selectable ? 'checkbox' : undefined}
       aria-checked={selectable ? on : undefined}
-      disabled={!selectable}
+      disabled={!selectable || update.isPending}
+      aria-busy={update.isPending && update.variables.id === a.id}
       onClick={() => selectable && toggle(a)}
       className={cn(
         'flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-start transition-colors duration-fast',
@@ -456,6 +459,14 @@ function PlanWeek({ actions }: { actions: Action[] }) {
             {visible.map((a) => (
               <li key={a.id}>
                 <Row a={a} on={chosen.has(a.id)} selectable />
+                {failedId === a.id && (
+                  <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-danger">
+                    {he ? 'לא הצלחנו לשמור את השינוי.' : 'Could not save this change.'}
+                    <Button size="sm" variant="secondary" onClick={() => toggle(a)}>
+                      {he ? 'נסה שוב' : 'Try again'}
+                    </Button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

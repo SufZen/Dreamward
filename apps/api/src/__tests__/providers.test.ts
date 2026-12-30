@@ -220,6 +220,41 @@ describe('kind-managed providers', () => {
 });
 
 describe('outbound calls', () => {
+  it.each(['completion', 'probe', 'failed probe', 'unchanged'])('checks saved settings during a manual test (%s)', async (phase) => {
+    const { id } = (await api('POST', '/llm/providers', {
+      name: 'Manual check', baseUrl: fakeUrl, model: 'alpha-model', apiKey: 'fixture', toolsMode: 'auto',
+    })).json();
+    const path = '/llm/providers/' + id;
+    const active = phase === 'failed probe';
+    await api('POST', path + (active ? '/activate' : '/deactivate'));
+    const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const probing = !!JSON.parse(String(init?.body)).tools;
+      if (probing && phase === 'failed probe') {
+        await api('PATCH', path, { toolsMode: 'off' });
+        return new Response(null, { status: 503 });
+      }
+      if (phase === (probing ? 'probe' : 'completion')) {
+        await api('PATCH', path, probing ? { model: 'zeta-model' } : { apiKey: null });
+      }
+      const message = probing ? { tool_calls: [{ function: { name: 'ping' } }] } : { content: 'ok' };
+      return Response.json({ choices: [{ message, finish_reason: 'stop' }] });
+    });
+    try {
+      const test = await api('POST', path + '/test');
+      expect(send).toHaveBeenCalledTimes(phase === 'completion' ? 1 : 2);
+      expect(test.json()).toMatchObject(phase === 'unchanged'
+        ? { ok: true, toolsDetected: true }
+        : { ok: false, error: 'provider_test_failed', toolsDetected: null });
+      expect((await api('GET', '/llm/providers')).json()).toContainEqual(expect.objectContaining({
+        id, isActive: active, toolsMode: phase === 'failed probe' ? 'off' : 'auto',
+        toolsDetected: phase === 'unchanged' ? true : null,
+        hasKey: phase !== 'completion', model: phase === 'probe' ? 'zeta-model' : 'alpha-model',
+      }));
+    } finally {
+      send.mockRestore();
+    }
+  });
+
   it.each(['tools', 'fallback', 'retry', 'switch', 'model', 'key'])('stops a routine when its provider changes (%s)', async (scenario) => {
     const add = async (name: string) => (await api('POST', '/llm/providers', {
       name, baseUrl: fakeUrl, model: 'alpha-model', toolsMode: 'on', apiKey: 'fixture',
