@@ -63,6 +63,12 @@ own AI agents can work with it over MCP, the CLI or a REST API.
   - Integrity check and snapshot before any upgrade, and a downgrade guard.
   - Daily backups, and export/import.
 
+### Combined pilot acceptance
+
+- A participant can complete day one with AI off, reload, reselect the local file and continue through day 21. Progress can resume without restoring unsaved exercise text. Saving work to the book and sharing with Clarity each require a deliberate choice.
+- The companion supports gentle motion, a still image and text only. A facilitator can demonstrate the journey with a fictional profile, without saving participant work.
+- A planning agent can read only selected records with a dedicated selection key. Choosing a goal grants no steps automatically. Journal entries and images stay outside this grant. Missing selection support must never widen access.
+
 ## 4. Non-functional requirements
 
 - **Privacy.** All content is behind auth, there is no telemetry, and AI runs only on providers the person configures.

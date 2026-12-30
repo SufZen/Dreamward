@@ -211,6 +211,42 @@ removes the draft from the inbox without adding anything to your book.
 Edits stay on screen until approval. The original submission remains
 attributed to the agent. Retrying it cannot create another item.
 
+## Combined pilot
+
+These options require builds that include the journey and selected access.
+
+### Resume the journey with AI off
+
+1. Open **21-day journey** at `/journey`. Choose the trusted participant JSON file on your device, pick your pace and select **Start day one**.
+2. Try an exercise. **Mark as done** records progress. Use the separate save control only for work you want in your book. You can continue without opening a conversation with Clarity.
+3. Refresh and select the file again. The file stays in tab memory. The browser keeps day marks and preferences for this account and course version, without restoring unsaved exercise text. If storage is unavailable, progress lasts only until you leave the screen.
+4. Use **Journey map** to revisit a day. After day 21, open **Summary and next steps**. In **Journey settings**, choose **Gentle motion**, **Still companion** or **Text only** at any time.
+
+For a group walkthrough, use **Coach demo with a fictional profile** at
+`/journey/demo`. It does not save exercise results. Show a file intended for
+the audience and keep personal work out of the demonstration.
+
+### Give a planning agent selected access
+
+Under **Settings → AI connections → Own agent**, choose **Selected records
+only**. Start with a goal and check the individual steps you want to share.
+You can add a chapter, vision or identity records. Check **What is shared
+now** before using the connection. Ordinary edits to selected records are
+visible. A selected board shares only the reviewed revision's text and
+layout. Editing it stops that board grant. Journal entries and image files
+remain private under this permission.
+
+| MCP mode | Required key | What the client can do |
+|---|---|---|
+| `--alignment-only` | Selected records only | Read selected information and its daily and weekly suggestions. |
+| `--proposals-only` | Drafts only | Submit drafts for review without reading your book. |
+| `--check-only` | Whole-book read | Check status through MCP. The underlying key still permits whole-book API reads. |
+
+Check `dreamward mcp --help` before setup. If the selection option or
+`--alignment-only` is missing, stop and use matching builds. Never fall
+back to a whole-book key. To change a selection, revoke the existing key
+and create a new one.
+
 ## Your calendar
 
 **Settings → AI connections → Own agent → Calendar feed** gives you a private URL to

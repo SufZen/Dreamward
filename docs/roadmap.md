@@ -38,6 +38,11 @@ or rest, and keep completion in the weekly review. Use one connection
 center for Clarity, named agents and REST automation. Review outside
 insights and steps in the owner's draft inbox, including edits and retries.
 
+In the combined pilot, validate the 21-day journey with a local participant
+file, all three companion modes and the fictional coach demo. Verify progress
+after reopening the file. Check that a planning agent sees only selected
+records, loses access on revocation and needs a separate key to offer drafts.
+
 The bundled MCP server uses stdio. A supported private tunnel or an
 authenticated Remote MCP bridge is a separate integration. Verify the actual
 client and its permissions before claiming support. Remaining local setup notes:

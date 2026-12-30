@@ -95,6 +95,18 @@ Open **Draft inbox** to review the source and destination, edit the wording,
 approve or reject. See the [user guide](docs/user-guide.md#ai-connections)
 and [agent setup](docs/agent-access.md) for permissions and transport details.
 
+### Combined pilot
+
+In builds with **21-day journey**, choose a trusted participant file at
+`/journey`. You can practice with AI off and choose a moving, still or
+hidden companion. The app keeps progress separately from the file.
+
+When **Selected records only** is available, pair that key with
+`dreamward mcp --alignment-only` for planning. Check the goal and its
+steps individually. A missing option or unsupported client is a reason
+to pause setup. Never substitute a whole-book key. See the
+[pilot walkthrough](docs/user-guide.md#combined-pilot).
+
 ## Documentation
 
 | Doc | What's inside |
