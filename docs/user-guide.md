@@ -134,8 +134,12 @@ follow **Vision and identity** to revisit the area in your book.
 leave all steps open. You can change your mind with **Change choice**. The
 choice lasts for this local day in this browser tab, including refreshes.
 It creates no journal entry or reminder. Use the checkbox when you finish.
-**Weekly review** shows your completed work, including steps you chose
-yourself. The whole flow works without AI.
+**Weekly review** shows your completed work. In **Next week**, your open
+choice comes first unless it is already scheduled. The remaining suggestions
+use the same priorities as Today. Use **Show all steps** to see the rest,
+including steps without a goal. Selecting a step sets its due date.
+Deselecting it in the same step of the review restores its previous date.
+The whole flow works without AI.
 
 ## AI connections
 
@@ -146,8 +150,10 @@ how access is configured. Use **Test** for a provider or check recent
 agent activity to see evidence of use.
 
 Choose **Without AI → Turn off Clarity** to stop new Clarity calls and
-keep saved providers. A request already sent may still finish. Your routine settings remain in place and can run
-again when you activate a provider. **Own agent** and **REST API** share
+keep saved providers. A request already sent may still finish. Changing the
+active provider's API key or model also stops follow-up calls using the old
+settings. Your routines can run again when you activate a provider.
+**Own agent** and **REST API** share
 the key list. To stop external access, revoke the relevant keys there,
 including any calendar feed you no longer need.
 

@@ -220,17 +220,20 @@ describe('kind-managed providers', () => {
 });
 
 describe('outbound calls', () => {
-  it.each(['tools', 'fallback', 'retry', 'switch'])('stops an ongoing routine on deactivation or switch (%s)', async (scenario) => {
+  it.each(['tools', 'fallback', 'retry', 'switch', 'model', 'key'])('stops a routine when its provider changes (%s)', async (scenario) => {
     const add = async (name: string) => (await api('POST', '/llm/providers', {
-      name, baseUrl: fakeUrl, model: 'alpha-model', toolsMode: 'on',
+      name, baseUrl: fakeUrl, model: 'alpha-model', toolsMode: 'on', apiKey: 'fixture',
     })).json().id as string;
     const id = await add('Routine fixture');
     const other = await add('Other fixture');
     await api('POST', '/llm/providers/' + id + '/activate');
     const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       if (send.mock.calls.length > 1) throw new Error('unexpected second request');
-      const change = scenario === 'switch' ? other + '/activate' : id + '/deactivate';
-      expect((await api('POST', '/llm/providers/' + change)).statusCode).toBe(200);
+      const edit = scenario === 'model' ? { model: 'zeta-model' } : scenario === 'key' ? { apiKey: 'replacement' } : null;
+      const change = edit
+        ? await api('PATCH', '/llm/providers/' + id, edit)
+        : await api('POST', '/llm/providers/' + (scenario === 'switch' ? other + '/activate' : id + '/deactivate'));
+      expect(change.statusCode).toBe(200);
       if (scenario === 'fallback') return new Response('unsupported tools', { status: 400 });
       if (scenario === 'retry') return new Response('unsupported stream_options', { status: 400 });
       const delta = scenario === 'switch' ? { content: 'Finished' }

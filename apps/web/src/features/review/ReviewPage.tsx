@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CalendarCheck, Check as CheckIcon, Plus, Trophy } from 'lucide-react';
-import { CATEGORIES } from '@dreamward/shared';
+import { buildAlignment, CATEGORIES } from '@dreamward/shared';
 import {
   BreathingOrb,
   Button,
@@ -23,6 +23,7 @@ import { useActions, useCreateAction, useUpdateAction, type Action } from '@/fea
 import { useGoals, useGoalsProgress, useSetGoalStatus, type Goal } from '@/features/goals/hooks';
 import { useCreateRating, useCurrentChapter, useLatestRatings } from '@/features/chapter/hooks';
 import type { JournalEntry } from '@/features/journal/hooks';
+import { useDailyChoice } from '@/features/today/DailyChoice';
 import { markReviewed } from './lastReview';
 
 const DAY = 86_400_000;
@@ -353,13 +354,23 @@ function PlanWeek({ actions }: { actions: Action[] }) {
   const he = lang === 'he';
   const update = useUpdateAction();
   const { data: goals } = useGoals();
+  const { data: chapter } = useCurrentChapter();
+  const { decision } = useDailyChoice();
   const deadline = useMemo(endOfNextWeek, []);
   const open = actions.filter((a) => a.status === 'todo');
   // Already dated within the week: shown, not chosen again.
   const [onWeek] = useState(() => open.filter((a) => a.dueDate != null && a.dueDate <= deadline).map((a) => a.id));
   const already = open.filter((a) => onWeek.includes(a.id));
-  const candidates = open.filter((a) => !onWeek.includes(a.id));
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  // A refetch replaces dueDate with the weekly deadline. Keep the prior date for undo.
+  const [chosen, setChosen] = useState(() => new Map<string, Action['dueDate']>());
+  const [showAll, setShowAll] = useState(false);
+  const { weekly } = buildAlignment({ actions, goals: goals ?? [], chapter: chapter ?? null, sections: [] });
+  const order = new Map(weekly.openActionIds.map((id, index) => [id, index]));
+  if (decision?.choice === 'do') order.set(decision.actionId, -1);
+  // Keep unlinked steps in their usual order after the goal-linked suggestions.
+  const candidates = open.filter((a) => !onWeek.includes(a.id))
+    .sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size));
+  const visible = candidates.filter((a, i) => showAll || i < 12 || chosen.has(a.id));
   const goalTitle = new Map((goals ?? []).map((g) => [g.id, g.title]));
 
   const toggle = (a: Action) => {
@@ -369,12 +380,12 @@ function PlanWeek({ actions }: { actions: Action[] }) {
       return;
     }
     setChosen((prev) => {
-      const n = new Set(prev);
-      if (on) n.add(a.id);
+      const n = new Map(prev);
+      if (on) n.set(a.id, a.dueDate);
       else n.delete(a.id);
       return n;
     });
-    update.mutate({ id: a.id, dueDate: on ? deadline : a.dueDate });
+    update.mutate({ id: a.id, dueDate: on ? deadline : chosen.get(a.id) ?? null });
   };
 
   if (open.length === 0)
@@ -442,12 +453,17 @@ function PlanWeek({ actions }: { actions: Action[] }) {
                 : 'Add up to three more — they’ll be due by the end of the week.'}
           </h2>
           <ul className="flex flex-col gap-2">
-            {candidates.slice(0, 12).map((a) => (
+            {visible.map((a) => (
               <li key={a.id}>
                 <Row a={a} on={chosen.has(a.id)} selectable />
               </li>
             ))}
           </ul>
+          {visible.length < candidates.length && (
+            <Button size="sm" variant="ghost" onClick={() => setShowAll(true)}>
+              {he ? 'הצגת כל הצעדים' : 'Show all steps'}
+            </Button>
+          )}
         </section>
       )}
     </div>

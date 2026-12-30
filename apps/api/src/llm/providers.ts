@@ -31,9 +31,13 @@ export function getActiveProvider(): ProviderConfig | null {
   const config = toConfig(row);
   config.assertActive = () => {
     const providers = schema.llmProviders;
-    const saved = getDb().select({ active: providers.isActive, url: providers.baseUrl })
-      .from(providers).where(eq(providers.id, config.id)).get();
-    if (!saved?.active || saved.url !== config.baseUrl) throw new Error('no_provider');
+    const saved = getDb().select().from(providers).where(eq(providers.id, row.id)).get();
+    // Compare the stored ciphertext directly. Tool discovery and OAuth refresh
+    // also change updatedAt, but do not change the owner's provider settings.
+    if (!saved?.isActive || saved.baseUrl !== row.baseUrl || saved.apiKey !== row.apiKey ||
+        saved.model !== row.model || saved.toolsMode !== row.toolsMode || saved.contextLength !== row.contextLength) {
+      throw new Error('no_provider');
+    }
   };
   return config;
 }
