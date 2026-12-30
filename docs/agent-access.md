@@ -9,7 +9,14 @@ ChatGPT / Gemini agent runs Clarity's rituals on *your* subscription.
 
 ## Personal API keys
 
-Created in **Settings → AI agent access**. Each key has:
+Open **Settings → AI agent access** to create, inspect or revoke a key.
+In builds with the connection center, open **Settings → AI connections**
+and choose **Own agent** or **REST API**. Both show the **AI agent access**
+form immediately. The instructions below use that form in either layout.
+
+For a planning client, start with [selected records](#read-selected-records).
+Keep whole-book credentials, calendar URLs and saved logins out of that
+client. Each personal key has
 
 - a **name** ("Claude Code on desktop") so audit entries are attributable,
 - a **scope** — `alignment` (selected records), `read` (whole-book GET), `write` (content CRUD) or `propose` (draft submission only),
@@ -21,13 +28,14 @@ request. All `/api/v1` traffic is rate-limited per key (120/min).
 
 ## Read selected records
 
-In builds with **AI connections**, first choose **Own agent** or **REST API**
-in Settings to reveal **AI agent access**. For a planning assistant, use
-**Selected records only**. Enter a name, choose
+In [AI agent access](#personal-api-keys), choose **Selected records only**.
+Enter a name, choose
 individual items, then create a key. The picker starts empty. Selecting a goal
 leaves its actions unchecked. Inspect the text before including a board.
 Expand **What is shared now** to check an active selection. Revoke and replace
-the key to change it. Each agent should have its own key.
+the key to change it. Each agent should have its own key. Importing a
+replacement book revokes selected keys before the swap. Other scopes
+stay active. Review those grants before importing.
 
 Use matching builds of the server, web app and CLI. Check that
 `dreamward mcp --help` lists `--alignment-only`. Inject a dedicated pair of
@@ -53,7 +61,7 @@ checks and recovery steps](alignment.md).
 ## Submit drafts for owner approval
 
 Use a server, web app and CLI that all support proposals. Published version
-0.9.1 predates this feature. In **Settings → AI agent access**, issue a separate
+0.9.1 predates this feature. In [AI agent access](#personal-api-keys), issue a separate
 `propose` key. Inject `DREAMWARD_URL` and `DREAMWARD_API_KEY` from the host's secret
 store and launch `dreamward mcp --proposals-only`. Keep the token out of chat,
 command arguments and shared configuration. Use HTTPS for a remote server.
@@ -91,7 +99,11 @@ original receipts within the request rate limit. Key rotation starts a new refer
 The MCP tool distinguishes `source_conflict`, `pending_limit` and
 `rate_limited` without returning the upstream response body.
 
-Review pending drafts under **Settings → AI agent access**. Approval creates
+Review **Agent drafts awaiting your review** in [AI agent access](#personal-api-keys).
+In builds with the connection center, **Settings → AI connections → Draft inbox**
+opens this section directly. There you can also edit the title and text
+before approval. Check the final wording and choose approve or reject.
+Approval creates
 one new journal entry for `insight` (noon on the source date in the
 approver’s local time zone), or a new
 unlinked action for `action`. Rejection leaves the book unchanged. Resolved
@@ -108,7 +120,7 @@ Every mutation an agent makes (create/update/delete) is recorded per user:
 timestamp, key name, action (`action.create`, `goal.delete`…), a truncated
 payload summary, the HTTP status — and for updates/deletes the **full prior
 state of the row**, so anything an agent changed can be recovered by hand.
-View it under **Settings → AI agent access → Recent agent activity**.
+Open [AI agent access](#personal-api-keys) and expand **Recent agent activity**.
 Action deletes are soft (restorable in the DB); other entities rely on the
 prior-state capture. Draft submissions use a metadata-only activity record.
 The audit omits draft text and source references, including on validation errors.
@@ -140,10 +152,13 @@ Identity sections take `statement`, `states`, `standards` and `beliefShifts`
 
 ## Connect your agent with book access
 
-1. **Create a key** — *Settings → AI agent access → Create key*. Pick
-   **Read & write** if the agent should be able to update your book, **Read**
-   for a look-but-don't-touch assistant. One key per agent (clear audit trail,
-   independent revocation).
+These steps cover whole-book access. For a planning assistant, follow
+[Read selected records](#read-selected-records) instead. Never switch an
+existing status check to full read to fill a gap in selected data.
+
+1. Open [AI agent access](#personal-api-keys). Choose **Read-only** for
+   the entire book, including the journal, or **Read & write** for direct
+   changes. Create a separate key per agent for independent revocation.
 2. **Log in the CLI once** (it stores the URL + key in `~/.dreamward/config.json`, 0600):
 
    ```bash
@@ -178,7 +193,7 @@ Identity sections take `statement`, `states`, `standards` and `beliefShifts`
 
 ### Require a read-only key at startup
 
-For a read-only integration, create a separate **Read** key for each agent.
+For whole-book read access, create a separate **Read-only** key for each agent.
 Use a build whose `dreamward mcp --help` lists `--require-read` (the published
 0.9.1 CLI predates this flag). Run `dreamward setup codex` without `--write`
 to preview the entry. Add `--require-read` after `mcp` in the launch arguments.
@@ -195,10 +210,11 @@ older servers that lack this endpoint. The API checks access on every request.
 Read access includes the entire account. Start with `dreamward mcp --check-only`
 for a content-free test. This implies `--require-read` and registers just
 `get_access_status` with no resources or prompts. Each call rechecks access
-and returns only scope, server version and schema number. To grant content
-access later, explicitly replace `--check-only` with `--require-read` and
-restart the connection. Keep personal search terms out of diagnostic URLs.
-Revoke the named key in **Settings → AI agent access**, then disconnect the client.
+and returns only scope, server version and schema number. The underlying
+key still has whole-book access. Leave this check unchanged when setting up
+[selected access](#read-selected-records) with its own key and process.
+Keep personal search terms out of diagnostic URLs. To disconnect, revoke
+the named key in [AI agent access](#personal-api-keys), then remove it from the client.
 
 ### What the agent gets
 
@@ -225,6 +241,10 @@ In Claude Code they appear as `/dreamward:weekly-review`; in Claude Desktop
 under the **+** menu.
 
 ### Manual configuration (any MCP client)
+
+The examples below grant whole-book access. A planning client needs the
+[dedicated launch mode and selected key](#read-selected-records). Avoid
+putting real tokens in shared configuration or source control.
 
 ```json
 {
@@ -279,22 +299,10 @@ Re-copy the bundle after Dreamward releases that change MCP tools.
   describes the API, no data), browsable at `/api/v1/docs`. Import it into n8n
   (HTTP Request node → *Import cURL/OpenAPI*), a custom GPT's *Actions*, or an
   SDK generator.
-- Auth: header `Authorization: Bearer lbk_…`.
+- Send the key as a bearer token from the automation's secret store.
+  For planning, use an `alignment` key and only its three GET routes.
 - n8n can also run the MCP server through its **MCP Client** node
   (command `npx -y dreamward mcp` with the two env vars).
-
-### Coming next
-
-**Now** on the [roadmap](roadmap.md#-now) (item 2): a remote MCP endpoint
-(Streamable HTTP + OAuth 2.1, on the self-hosted server and the desktop app)
-so web assistants (claude.ai, ChatGPT connectors) can connect without a local
-process. It comes with read, read-write and propose-only scopes, where
-propose-only sends changes to Clarity's approval inbox. The same work fixes
-local-setup rough edges: `npx` on Windows and `npx dreamward` inside a checkout
-of this repo. (The `setup` dry run already shows only the Dreamward entry, with
-keys masked.)
-
-**Later**: API key expiry and outgoing webhooks.
 
 ## CLI (`packages/cli`)
 
@@ -335,9 +343,12 @@ triggers it manually.
 
 ## Calendar feed (ICS)
 
-**Settings → AI agent access → Calendar feed** creates a read-only key and a
+In [AI agent access](#personal-api-keys), **Calendar feed** creates a whole-book
+read key and a
 URL like `https://your-dreamward/api/feeds/calendar.ics?key=lbk_…` you can
 subscribe to from Google/Apple/Outlook Calendar. Actions with due dates and
 goals with target dates appear as all-day events (done ones marked ✓).
-Only read-scope keys are accepted on this route — a leaked URL can never
-write. Revoke the key to kill the feed.
+The URL contains a reusable credential. Anyone with it can extract the key
+and read the entire book through the API. Keep it private and out of
+planning clients. Selected and proposal keys cannot subscribe. Revoke
+the feed key to stop future requests.

@@ -75,8 +75,11 @@ an old form after a replacement or restart cannot issue a key.
 ## Daily choice and weekly review
 
 `buildAlignment` in [shared](../packages/shared/src/alignment-method.ts)
-is the common calculation for the app and agent. It needs only authorized
-rows. The same input and time give the same suggestion without AI.
+computes the agent's daily suggestion and weekly signal. Builds with the
+daily choice in Today use this same calculation with the owner's own rows.
+The same input and time give the same suggestion without AI. The existing
+full weekly review can also include unlinked actions. Its totals can differ
+from the selected subset.
 `source: selected_records` describes stored observations at `asOf` (epoch ms).
 `progress` counts only selected actions. Zero selected actions gives an unknown
 percentage. `suggestion` is a rule-based interpretation. Cite the returned
@@ -99,7 +102,9 @@ or request a general key to fill a gap in a selection.
 ### Proposals remain separate
 
 An owner who wants suggestions saved can separately enable [drafts](agent-access.md#submit-drafts-for-owner-approval).
-Today they support new insights and unlinked actions. The selected read key
+Review them in **AI agent access**. Builds with **AI connections** also
+offer a **Draft inbox** shortcut and optional title and text edits before
+approval. Drafts support new insights and unlinked actions. The selected read key
 cannot send drafts or see decisions. A future linked change should use a
 typed proposal with a stable source reference, source date, allowed target
 ID, expected revision and exact before/after values. Verify the target and
