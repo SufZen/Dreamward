@@ -21,7 +21,9 @@ request. All `/api/v1` traffic is rate-limited per key (120/min).
 
 ## Read selected records
 
-For a planning assistant, use **Selected records only**. Enter a name, choose
+In builds with **AI connections**, first choose **Own agent** or **REST API**
+in Settings to reveal **AI agent access**. For a planning assistant, use
+**Selected records only**. Enter a name, choose
 individual items, then create a key. The picker starts empty. Selecting a goal
 leaves its actions unchecked. Inspect the text before including a board.
 Expand **What is shared now** to check an active selection. Revoke and replace
