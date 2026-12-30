@@ -253,18 +253,19 @@ function PendingAgentDrafts() {
       <h3 id="agent-drafts" className="mb-2 text-sm font-medium">
         {he ? 'טיוטות מסוכנים שממתינות לאישורך' : 'Agent drafts awaiting your review'}
       </h3>
-      {drafts.isError ? (
+      {drafts.isError && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-danger">
           {he ? 'טעינת הטיוטות נכשלה.' : 'Could not load drafts.'}
           <Button size="sm" variant="secondary" onClick={() => drafts.refetch()} loading={drafts.isFetching}>
             {he ? 'נסה שוב' : 'Try again'}
           </Button>
         </div>
-      ) : drafts.isPending ? (
+      )}
+      {drafts.isPending && (
         <p role="status" className="text-sm text-fg-muted">{t('loading')}</p>
-      ) : drafts.data.length ? (
-        drafts.data.map((draft) => <ProposalCard key={draft.id} proposal={draft} />)
-      ) : (
+      )}
+      {drafts.data?.map((draft) => <ProposalCard key={draft.id} proposal={draft} />)}
+      {drafts.isSuccess && !drafts.data.length && (
         <p role="status" className="text-sm text-fg-muted">{he ? 'אין טיוטות ממתינות.' : 'No pending drafts.'}</p>
       )}
     </section>
