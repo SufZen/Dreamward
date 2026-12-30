@@ -7,10 +7,10 @@
 #   backup                  full verified backup now
 #   backups                 list backups (daily + pre-upgrade)
 #   update [version] [--yes]   back up → pin version → pull → start → verify;
-#                              rolls back automatically if the new version is unhealthy
+#                              snapshot rollback pauses for operator review (exit 2)
 #   rollback                return to the version before the last update
 #                           (restores its pre-upgrade data snapshot if one was taken)
-#   restore <folder> [--user N]   restore a backup folder (asks first)
+#   restore <folder> [--user N]   restore data and leave api/web stopped for review
 #   export-user <id> [file.zip]   download one account's book
 #   setup-link              print the one-time admin setup link (fresh installs)
 #   doctor                  check the installation for common problems
@@ -44,8 +44,14 @@ admin() { $DC exec -T api node dist/scripts/admin.js "$@"; }
 latest() { curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -1; }
 # Lists pre-upgrade snapshot folders — works even when the api container is down.
 pre_upgrade_runs() {
-  { $DC exec -T api sh -c 'ls -1 /backups/pre-upgrade 2>/dev/null' 2>/dev/null \
-    || $DC run --rm --no-deps -T --entrypoint sh api -c 'ls -1 /backups/pre-upgrade 2>/dev/null' 2>/dev/null; } | tr -d '\r' || true
+  local list='if [ -d /backups/pre-upgrade ]; then ls -1 /backups/pre-upgrade; fi'
+  # If the target image is unavailable, the previous image can still list
+  # snapshots. Never use its older restore implementation to replace data.
+  { $DC exec -T api sh -c "$list" 2>/dev/null ||
+    $DC run --rm --no-deps -T --entrypoint sh api -c "$list" 2>/dev/null ||
+    { [ -n "${PREV_VERSION:-}" ] && [ -f docker-compose.yml.prev ] &&
+      DREAMWARD_VERSION="$PREV_VERSION" $DC -f docker-compose.yml.prev run --rm --no-deps -T --entrypoint sh api -c "$list"; }
+  } | tr -d '\r'
 }
 
 # semver compare: prints -1 / 0 / 1
@@ -95,27 +101,51 @@ fetch_deploy_files() { # refresh compose/Caddyfile/ctl for a version (keeps .env
   chmod +x dreamward-ctl
 }
 
+warn_recovery() {
+  warn "Data recovery will leave api and web stopped. Operator verification and a manual restart are required."
+}
+
+restore_offline() {
+  $DC stop api web || die "Could not stop api and web. Restore cancelled."
+  $DC run --rm --no-deps api node dist/scripts/admin.js restore "$@" --yes ||
+    die "Restore failed. Keep api and web stopped. Check the current recovery image and backup before retrying."
+}
+
+recovery_instructions() {
+  warn "Keep ingress disabled. Run docker compose run --rm --no-deps api node dist/scripts/admin.js verify."
+  warn "Review keys, accounts and invites in isolation. Reapply revocations before reconnecting. See docs/backup-restore.md."
+  info "After review, start the verified stack with docker compose up -d."
+}
+
 do_rollback() {
   [ -f "$STATE" ] || die "Nothing to roll back to (no previous update recorded)."
   # shellcheck disable=SC1090
   . "./$STATE"
   [ -n "${PREV_VERSION:-}" ] || die "No previous version recorded."
   bold "Rolling back to v$PREV_VERSION"
-  local snapshot=""
+  local snapshot="" runs
   if [ -n "${RUNS_BEFORE+x}" ]; then
-    for run in $(pre_upgrade_runs 2>/dev/null); do
+    runs=$(pre_upgrade_runs) || die "Cannot check pre-upgrade snapshots. Check the recovery images and backups before retrying."
+    for run in $runs; do
       echo "$RUNS_BEFORE" | grep -qx "$run" || snapshot="$run"
     done
   fi
-  $DC stop api web >/dev/null 2>&1 || true
+  if [ -n "$snapshot" ]; then
+    info "restoring the data snapshot taken before the update: $snapshot"
+    warn_recovery
+    restore_offline "/backups/pre-upgrade/$snapshot"
+  else
+    $DC stop api web >/dev/null 2>&1 || true
+  fi
   env_set DREAMWARD_VERSION "$PREV_VERSION"
   for f in docker-compose.yml Caddyfile; do [ -f "$f.prev" ] && mv -f "$f.prev" "$f"; done
   if [ -n "$snapshot" ]; then
-    info "restoring the data snapshot taken before the update: $snapshot"
-    $DC run --rm --no-deps api node dist/scripts/admin.js restore "/backups/pre-upgrade/$snapshot" --yes
-  else
-    info "no schema change happened during the update — data needs no restore"
+    rm -f "$STATE"
+    recovery_instructions
+    if [ "$cmd" = update ]; then exit 2; fi
+    return 0
   fi
+  info "no schema change happened during the update — data needs no restore"
   $DC up -d
   if wait_version "$PREV_VERSION" 180; then bold "Rolled back to v$PREV_VERSION ✓"; else die "v$PREV_VERSION did not come up — see: dreamward-ctl logs api"; fi
   rm -f "$STATE"
@@ -161,7 +191,8 @@ case "$cmd" in
     bold "Updating v$current → v$target"
     info "backing up first…"
     admin backup || die "Backup failed — not updating. (Fix the backup, or run 'dreamward-ctl doctor'.)"
-    { echo "PREV_VERSION=$current"; echo "RUNS_BEFORE='$(pre_upgrade_runs)'"; } > "$STATE"
+    runs_before=$(pre_upgrade_runs) || die "Cannot list pre-upgrade snapshots. Update cancelled."
+    { echo "PREV_VERSION=$current"; echo "RUNS_BEFORE='$runs_before'"; } > "$STATE"
     if [ "$target" = "edge" ]; then fetch_deploy_files main; else fetch_deploy_files "v$target"; fi
     env_set DREAMWARD_VERSION "$target"
     $DC pull
@@ -182,11 +213,11 @@ case "$cmd" in
     folder="$1"; shift
     case "$folder" in /backups/*) ;; *) folder="/backups/$folder" ;; esac
     warn "This overwrites live data with $folder (current files are saved to /backups/pre-restore first)."
+    warn_recovery
     read -r -p "  Type 'restore' to continue: " ok < /dev/tty
     [ "$ok" = "restore" ] || die "Cancelled."
-    $DC stop api web
-    $DC run --rm --no-deps api node dist/scripts/admin.js restore "$folder" "$@" --yes
-    $DC up -d
+    restore_offline "$folder" "$@"
+    recovery_instructions
     ;;
   export-user)
     [ $# -ge 1 ] || die "usage: dreamward-ctl export-user <account-id> [file.zip]"

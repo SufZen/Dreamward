@@ -102,6 +102,20 @@ docker compose exec api node dist/scripts/admin.js <command>
 
 ## Restoring
 
+**Change for self-hosters.** With the updated `dreamward-ctl`, both
+`restore` and `rollback` with a data snapshot leave **api and web stopped**.
+The wrapper uses the current recovery image before switching back to an
+older release. A failed update that automatically restores a snapshot exits
+with **status 2**, meaning the previous release is pinned and an operator
+must verify the restored data and restart it. A failed stop cancels
+recovery. If the recovery image or restore fails, keep access closed and
+resolve the error before retrying. Rollback without a snapshot still
+restarts the previous version and checks its health automatically.
+
+Older wrappers can restart immediately, including an update launched from
+an earlier release. Isolate inbound access **before** a recovery or upgrade
+and check which wrapper and recovery image you are using.
+
 Keep the service isolated throughout recovery. Start it privately for
 verification before allowing clients to reconnect. The restore command
 in this version expires selected access when a book is replaced.
@@ -122,10 +136,19 @@ in this version expires selected access when a book is replaced.
   invites and rejected credentials before reconnecting. Older restore
   commands and manual file copies require this review for every scope.
 
+With api and web stopped, check the files using
+`docker compose run --rm --no-deps api node dist/scripts/admin.js verify`.
+Confirm the pinned version matches the restored schema. Keep public
+ingress, tunnels and agent connections disconnected and allow only the
+operator to reach the isolated installation. Start with
+`docker compose up -d` in that environment, complete the permission review,
+check sign-in and verify that revoked keys fail. Reopen access only after
+the checks pass.
+
 ### A whole installation (e.g. roll back an upgrade)
 
 ```bash
-docker compose stop api
+docker compose stop api web
 # pick the folder: a daily snapshot, or the pre-upgrade copy of the upgrade you're undoing
 docker compose run --rm api node dist/scripts/admin.js backups
 docker compose run --rm api node dist/scripts/admin.js restore /backups/pre-upgrade/<folder> --yes
@@ -140,7 +163,7 @@ a restore itself can be undone.
 ### One account only
 
 ```bash
-docker compose stop api
+docker compose stop api web
 docker compose run --rm api node dist/scripts/admin.js restore /backups/snapshots/<folder> --user 3 --yes
 # verify access in isolation before reconnecting
 docker compose up -d
