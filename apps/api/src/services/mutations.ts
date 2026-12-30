@@ -187,14 +187,14 @@ export function deleteAction(p: { actionId: string }): string {
   return p.actionId;
 }
 
-export function createJournalEntry(p: { title?: string | null; bodyMarkdown: string }): string {
+export function createJournalEntry(p: { title?: string | null; bodyMarkdown: string }, entryDate?: number): string {
   const db = getDb();
   const id = uuid();
   const ts = nowMs();
   db.insert(schema.journalEntries)
     .values({
       id,
-      entryDate: ts,
+      entryDate: entryDate ?? ts,
       title: p.title ?? null,
       bodyRichtext: markdownToHtml(p.bodyMarkdown),
       createdAt: ts,

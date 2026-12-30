@@ -51,7 +51,7 @@ export const apiKeys = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     userId: integer('user_id').notNull(),
     name: text('name').notNull(), // "Claude Code on desktop"
-    scope: text('scope').notNull().default('read'), // read | write
+    scope: text('scope').notNull().default('read'), // read | write | propose
     tokenHash: text('token_hash').notNull().unique(), // SHA-256 hex of the full token
     tokenPrefix: text('token_prefix').notNull(), // first 12 chars, for display
     createdAt: integer('created_at').notNull().default(now),

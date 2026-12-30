@@ -12,6 +12,7 @@ export function executeProposal(
   rawPayload: unknown,
   conversationId?: string | null,
   proposalId?: string | null,
+  entryDate?: number,
 ): string {
   const schema = proposalPayloadSchemas[type];
   if (!schema) throw new Error(`unknown proposal type: ${type}`);
@@ -40,7 +41,7 @@ export function executeProposal(
     case 'delete_action':
       return m.deleteAction(p as Parameters<typeof m.deleteAction>[0]);
     case 'create_journal_entry':
-      return m.createJournalEntry(p as Parameters<typeof m.createJournalEntry>[0]);
+      return m.createJournalEntry(p as Parameters<typeof m.createJournalEntry>[0], entryDate);
     case 'update_section_content':
       return m.updateSectionContent(p as Parameters<typeof m.updateSectionContent>[0]);
     case 'update_life_vision_answer':

@@ -12,6 +12,7 @@ import { homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
+import { requireAccountKey } from './config';
 
 export interface Launch {
   command: string;
@@ -202,6 +203,7 @@ export interface SetupOptions {
 }
 
 export function launchFor(opts: SetupOptions): Launch {
+  requireAccountKey(opts.apiKey);
   const env = { DREAMWARD_URL: opts.url, DREAMWARD_API_KEY: opts.apiKey };
   if (opts.npx) return { command: 'npx', args: ['-y', 'dreamward', 'mcp'], env };
   // This CLI's own bundle — absolute path, works without any global install.

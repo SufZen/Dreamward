@@ -448,8 +448,8 @@ export function toolAnnotations(name: string) {
   return {
     readOnlyHint: access === 'read',
     destructiveHint: access === 'destructive',
-    // replacing content / setting a status twice yields the same state
-    idempotentHint: access === 'read' || /^(update_|set_|complete_)/.test(name) ? true : false,
+    // A stable sourceRef makes a draft retry idempotent.
+    idempotentHint: access === 'read' || name === 'submit_draft' || /^(update_|set_|complete_)/.test(name),
     openWorldHint: false,
   };
 }

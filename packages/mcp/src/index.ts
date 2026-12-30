@@ -5,7 +5,11 @@
  * ========================================================================= */
 import { startStdio } from './lib';
 
-startStdio().catch((err) => {
+startStdio({
+  proposalsOnly: process.argv.includes('--proposals-only'),
+  requireRead: process.argv.includes('--require-read'),
+  checkOnly: process.argv.includes('--check-only'),
+}).catch((err) => {
   console.error('[dreamward-mcp] failed:', err instanceof Error ? err.message : err);
   process.exit(1);
 });

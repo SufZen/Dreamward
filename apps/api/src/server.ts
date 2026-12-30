@@ -64,6 +64,10 @@ export async function buildServer() {
       level: env.NODE_ENV === 'production' ? 'info' : 'debug',
       // Secrets must never reach the logs.
       redact: ['req.headers.authorization', 'req.headers.cookie', '*.apiKey', '*.password', '*.token'],
+      // Query strings may include a calendar credential or a private search.
+      serializers: {
+        req: (req) => ({ method: req.method, url: req.url?.split('?')[0] }),
+      },
     },
     bodyLimit: 25 * 1024 * 1024, // 25MB — accommodates image uploads
     // Trust only the proxies we ship (nginx, plus Caddy in https mode): req.ip
@@ -190,13 +194,20 @@ export async function buildServer() {
   await app.register(
     async (scoped) => {
       scoped.addHook('onRequest', scoped.requireApiKey);
-      scoped.addHook('onRequest', enterUserContext);
-      // read-scope keys are read-only: any non-GET/HEAD method is refused
+      // Proposal credentials have an independent, closed allowlist. Check the
+      // matched route before parsing a body or opening the user's workspace.
       scoped.addHook('onRequest', async (req, reply) => {
-        if (req.apiKey?.scope === 'read' && req.method !== 'GET' && req.method !== 'HEAD') {
-          reply.code(403).send({ error: 'insufficient_scope' });
+        const scope = req.apiKey?.scope;
+        const route = req.routeOptions.url;
+        if (scope === 'propose') {
+          if (req.method === 'GET' && route === '/api/v1/whoami') return;
+          if (req.method === 'POST' && route === '/api/v1/drafts') return;
+        } else if (route !== '/api/v1/drafts') {
+          if (scope === 'write' || (scope === 'read' && ['GET', 'HEAD'].includes(req.method))) return;
         }
+        return reply.code(403).send({ error: 'insufficient_scope' });
       });
+      scoped.addHook('onRequest', enterUserContext);
       // per-key rate limit, stricter than the global per-IP backstop
       await scoped.register(rateLimit, {
         max: 120,
@@ -225,8 +236,8 @@ export async function buildServer() {
   }
 
   app.setErrorHandler((err: { statusCode?: number; message?: string }, req, reply) => {
-    req.log.error(err);
     const status = err.statusCode ?? 500;
+    req.log.error(err);
     reply.code(status).send({ error: status === 500 ? 'internal_error' : (err.message ?? 'error') });
   });
 

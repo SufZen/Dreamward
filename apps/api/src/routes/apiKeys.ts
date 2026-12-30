@@ -7,13 +7,14 @@
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, lt } from 'drizzle-orm';
 import { z } from 'zod';
+import { apiKeyScopeSchema } from '@dreamward/shared';
 import { getDb, getUid, schema } from '../db/client';
 import { getControlDb, controlSchema, audit } from '../db/control';
 import { generateApiKey, hashApiKey, displayPrefix } from '../lib/apiKeys';
 
 const createKeySchema = z.object({
   name: z.string().min(1).max(80),
-  scope: z.enum(['read', 'write']).default('read'),
+  scope: apiKeyScopeSchema.default('read'),
 });
 
 function toPublic(row: typeof controlSchema.apiKeys.$inferSelect) {
@@ -44,7 +45,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
     const parsed = createKeySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'bad_request' });
     const uid = getUid();
-    const token = generateApiKey();
+    const token = generateApiKey(parsed.data.scope);
     const db = getControlDb();
     const row = db
       .insert(controlSchema.apiKeys)

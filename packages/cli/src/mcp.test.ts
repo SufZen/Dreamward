@@ -6,7 +6,10 @@ const { createServer } = vi.hoisted(() => ({
   createServer: vi.fn(() => ({ connect: vi.fn() })),
 }));
 
-vi.mock('../../mcp/src/server', () => ({ createDreamwardServer: createServer }));
+vi.mock('../../mcp/src/server', async (original) => ({
+  ...await original<typeof import('../../mcp/src/server')>(),
+  createDreamwardServer: createServer,
+}));
 
 const config = { baseUrl: 'https://test.invalid', apiKey: 'synthetic', requireRead: true };
 
@@ -73,5 +76,68 @@ describe('MCP startup with a required read-only key', () => {
     await startStdio({ ...config, requireRead });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(config.baseUrl + '/api/v1/whoami', expect.anything());
     expect(createServer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ scope }));
+  });
+});
+
+describe('proposal-only MCP startup', () => {
+  const key = 'dwp_synthetic';
+  const me = { user: null, key: { name: 'private', scope: 'propose' }, server: { version: '0.9.1', schema: 8 } };
+  const mode = { proposalsOnly: true };
+
+  it('uses the environment pair without redirects and registers the verified scope', async () => {
+    vi.stubEnv('DREAMWARD_URL', config.baseUrl);
+    vi.stubEnv('DREAMWARD_API_KEY', key);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetch = vi.fn(async () => Response.json(me));
+    vi.stubGlobal('fetch', fetch);
+    await startStdio(mode);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(config.baseUrl + '/api/v1/whoami', expect.objectContaining({
+      redirect: 'error', headers: { Authorization: 'Bearer ' + key },
+    }));
+    expect(createServer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ scope: 'propose' }));
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/private|synthetic|test.invalid/);
+  });
+
+  it.each([
+    [undefined, key, mode],
+    [config.baseUrl, undefined, mode],
+    [config.baseUrl, key, { ...mode, requireRead: true }],
+    [config.baseUrl, key, { ...mode, checkOnly: true }],
+    [config.baseUrl, key, { ...mode, baseUrl: config.baseUrl, apiKey: key }],
+    [config.baseUrl, 'lbk_synthetic', mode],
+    [config.baseUrl, key, {}],
+    [config.baseUrl, '  ' + key, { checkOnly: true }],
+  ] as const)('refuses missing or mixed credentials and incompatible modes (%#)', async (url, apiKey, options) => {
+    vi.stubEnv('DREAMWARD_URL', url);
+    vi.stubEnv('DREAMWARD_API_KEY', apiKey);
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    await expect(startStdio(options)).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(createServer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [200, { ...me, user: { email: 'private@example.test' } }],
+    [200, { ...me, key: { scope: 'read' } }],
+    [200, { ...me, key: { scope: 'write' } }],
+    [200, { ...me, server: { version: 'private', schema: 8 } }],
+    [200, { key: { scope: 'propose' } }],
+    [401, {}], [404, {}], [503, { error: 'private' }],
+  ])('stops before registration when verification fails (%#)', async (status, body) => {
+    vi.stubEnv('DREAMWARD_URL', config.baseUrl);
+    vi.stubEnv('DREAMWARD_API_KEY', key);
+    vi.stubGlobal('fetch', async () => Response.json(body, { status }));
+    await expect(startStdio(mode)).rejects.toThrow(/^MCP stopped\. A verified proposal key/);
+    expect(createServer).not.toHaveBeenCalled();
+  });
+
+  it('never falls back to account discovery after a failed request or unexpected proposal scope', async () => {
+    vi.stubEnv('DREAMWARD_URL', config.baseUrl);
+    vi.stubEnv('DREAMWARD_API_KEY', key);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce(Response.json(me)));
+    await expect(startStdio(mode)).rejects.toThrow(/^MCP stopped\. A verified proposal key/);
+    await expect(startStdio({ ...config, requireRead: false })).rejects.toThrow(/^MCP stopped\. A verified proposal key/);
+    expect(createServer).not.toHaveBeenCalled();
   });
 });

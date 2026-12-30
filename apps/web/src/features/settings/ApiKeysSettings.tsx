@@ -7,13 +7,40 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, CalendarDays, Check, Copy, Plug, ShieldAlert, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, Input, cn } from '@dreamward/design-system';
+import type { ApiKeyScope, Label } from '@dreamward/shared';
+import { ProposalCard } from '@/features/assistant/ProposalCard';
+import { usePendingAgentDrafts } from '@/features/assistant/useProposals';
 import { api } from '@/lib/api';
 import { useLang } from '@/lib/lang';
+
+const SCOPES: Record<ApiKeyScope, { label: Label; help: Label }> = {
+  read: {
+    label: { he: 'קריאה בלבד', en: 'Read-only' },
+    help: {
+      he: 'הסוכן יכול לקרוא תוכן בחשבון ולגשת לפיד לוח השנה. כדי לקבל טיוטות בלי לשתף תוכן, בחר ״טיוטות בלבד״.',
+      en: 'The agent can read your content and calendar feed. Choose “Drafts only” to receive drafts without sharing your content.',
+    },
+  },
+  propose: {
+    label: { he: 'טיוטות בלבד', en: 'Drafts only' },
+    help: {
+      he: 'הסוכן יכול לשלוח טיוטות בלי גישה לתוכן החשבון או לפיד לוח השנה. רק באישורך תתווסף רשומה ליומן או פעולה לרשימת הפעולות.',
+      en: 'The agent can submit drafts without access to your content or calendar feed. Only your approval adds a journal entry or an action.',
+    },
+  },
+  write: {
+    label: { he: 'קריאה וכתיבה', en: 'Read & write' },
+    help: {
+      he: 'הסוכן יכול לקרוא ולשנות תוכן בחשבון בלי לבקש אישור לכל שינוי.',
+      en: 'The agent can read and change your content without asking for approval each time.',
+    },
+  },
+};
 
 interface ApiKeyPublic {
   id: number;
   name: string;
-  scope: 'read' | 'write';
+  scope: ApiKeyScope;
   tokenPrefix: string;
   createdAt: number;
   lastUsedAt: number | null;
@@ -39,15 +66,15 @@ export function ApiKeysSettings() {
   const { lang } = useLang();
   const he = lang === 'he';
   const qc = useQueryClient();
-  const { data: keys } = useApiKeys();
+  const { data: keys, isError: keysError } = useApiKeys();
   const [name, setName] = useState('');
-  const [scope, setScope] = useState<'read' | 'write'>('read');
+  const [scope, setScope] = useState<ApiKeyScope>('read');
   const [newToken, setNewToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
 
   const create = useMutation({
-    mutationFn: (vars: { name: string; scope: 'read' | 'write' }) =>
+    mutationFn: (vars: { name: string; scope: ApiKeyScope }) =>
       api.post<{ token: string; key: ApiKeyPublic }>('/api-keys', vars),
     onSuccess: (res) => {
       setNewToken(res.token);
@@ -76,8 +103,8 @@ export function ApiKeysSettings() {
       </h2>
       <p className="mb-4 text-sm text-fg-muted">
         {he
-          ? 'מפתחות אישיים לחיבור סוכנים חיצוניים (Claude Code, Codex ועוד) דרך MCP, CLI או REST. כל פעולה של סוכן נרשמת ביומן הפעילות.'
-          : 'Personal keys for connecting external agents (Claude Code, Codex, etc.) via MCP, CLI or REST. Every agent action is recorded in the activity log.'}
+          ? 'כדאי ליצור מפתח נפרד לכל סוכן חיצוני. שם המפתח יופיע לצד הטיוטות שהסוכן שולח.'
+          : 'Use a separate key for each external agent. The key name appears on drafts the agent submits.'}
       </p>
 
       {/* one-time token reveal */}
@@ -107,31 +134,42 @@ export function ApiKeysSettings() {
           e.preventDefault();
           if (name.trim()) create.mutate({ name: name.trim(), scope });
         }}
-        className="mb-5 flex flex-col gap-2 sm:flex-row"
+        className="flex flex-col gap-2 sm:flex-row"
       >
         <Input
           dir="auto"
+          aria-label={he ? 'שם המפתח' : 'Key name'}
+          maxLength={80}
           placeholder={he ? 'שם המפתח (למשל "Claude Code במחשב")' : 'Key name (e.g. "Claude Code on desktop")'}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="flex-1"
+          className="min-w-0 sm:flex-1"
         />
         <select
           value={scope}
-          onChange={(e) => setScope(e.target.value as 'read' | 'write')}
-          className="rz-select h-9 rounded-md border border-border bg-surface px-2 text-sm text-foreground"
-          aria-label="key scope"
+          onChange={(e) => setScope(e.target.value as ApiKeyScope)}
+          className="rz-select h-9 rounded-md border border-border bg-surface ps-2 text-sm text-foreground"
+          aria-label={he ? 'הרשאות המפתח' : 'Key scope'}
+          aria-describedby="agent-key-scope"
         >
-          <option value="read">{he ? 'קריאה בלבד' : 'Read-only'}</option>
-          <option value="write">{he ? 'קריאה וכתיבה' : 'Read & write'}</option>
+          {Object.entries(SCOPES).map(([value, { label }]) => (
+            <option key={value} value={value}>{label[lang]}</option>
+          ))}
         </select>
         <Button type="submit" disabled={!name.trim() || create.isPending}>
           {he ? 'צור מפתח' : 'Create key'}
         </Button>
       </form>
+      <p id="agent-key-scope" className="mb-4 mt-2 text-sm text-fg-muted" aria-live="polite">
+        {SCOPES[scope].help[lang]}
+      </p>
+      {create.isError && <p role="alert" className="text-sm text-danger">{he ? 'יצירת המפתח נכשלה.' : 'Could not create the key.'}</p>}
+      {revoke.isError && <p role="alert" className="text-sm text-danger">{he ? 'ביטול המפתח נכשל.' : 'Could not revoke the key.'}</p>}
 
       {/* key list */}
-      {activeKeys.length === 0 ? (
+      {keysError ? (
+        <p role="alert" className="text-sm text-danger">{he ? 'טעינת המפתחות נכשלה.' : 'Could not load keys.'}</p>
+      ) : !keys ? null : activeKeys.length === 0 ? (
         <p className="text-sm text-fg-faint">{he ? 'אין מפתחות פעילים' : 'No active keys'}</p>
       ) : (
         <div className="flex flex-col">
@@ -152,13 +190,13 @@ export function ApiKeysSettings() {
                 </p>
               </div>
               <Badge variant={k.scope === 'write' ? 'warning' : 'neutral'}>
-                {k.scope === 'write' ? (he ? 'קריאה וכתיבה' : 'Read & write') : he ? 'קריאה בלבד' : 'Read-only'}
+                {SCOPES[k.scope].label[lang]}
               </Badge>
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => revoke.mutate(k.id)}
-                aria-label="revoke key"
+                aria-label={`${he ? 'בטל מפתח' : 'Revoke key'} ${k.name}`}
                 title={he ? 'בטל מפתח' : 'Revoke'}
               >
                 <Trash2 size={15} />
@@ -168,7 +206,7 @@ export function ApiKeysSettings() {
         </div>
       )}
 
-      {/* calendar feed */}
+      <PendingAgentDrafts />
       <CalendarFeedBlock />
 
       {/* agent activity */}
@@ -185,6 +223,33 @@ export function ApiKeysSettings() {
   );
 }
 
+function PendingAgentDrafts() {
+  const { lang, t } = useLang();
+  const he = lang === 'he';
+  const drafts = usePendingAgentDrafts();
+  return (
+    <section className="mt-5 border-t border-border pt-4" aria-labelledby="agent-drafts">
+      <h3 id="agent-drafts" className="mb-2 text-sm font-medium">
+        {he ? 'טיוטות מסוכנים שממתינות לאישורך' : 'Agent drafts awaiting your review'}
+      </h3>
+      {drafts.isError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-danger">
+          {he ? 'טעינת הטיוטות נכשלה.' : 'Could not load drafts.'}
+          <Button size="sm" variant="secondary" onClick={() => drafts.refetch()} loading={drafts.isFetching}>
+            {he ? 'נסה שוב' : 'Try again'}
+          </Button>
+        </div>
+      ) : drafts.isPending ? (
+        <p role="status" className="text-sm text-fg-muted">{t('loading')}</p>
+      ) : drafts.data.length ? (
+        drafts.data.map((draft) => <ProposalCard key={draft.id} proposal={draft} />)
+      ) : (
+        <p role="status" className="text-sm text-fg-muted">{he ? 'אין טיוטות ממתינות.' : 'No pending drafts.'}</p>
+      )}
+    </section>
+  );
+}
+
 function CalendarFeedBlock() {
   const { lang } = useLang();
   const he = lang === 'he';
@@ -194,7 +259,7 @@ function CalendarFeedBlock() {
 
   const createFeed = useMutation({
     mutationFn: () =>
-      api.post<{ token: string }>('/api-keys', { name: he ? 'פיד יומן' : 'Calendar feed', scope: 'read' }),
+      api.post<{ token: string }>('/api-keys', { name: he ? 'פיד לוח השנה' : 'Calendar feed', scope: 'read' }),
     onSuccess: (res) => {
       setFeedUrl(`${window.location.origin}/api/feeds/calendar.ics?key=${res.token}`);
       setCopied(false);
@@ -205,12 +270,12 @@ function CalendarFeedBlock() {
   return (
     <div className="mt-5 border-t border-border pt-4">
       <p className="mb-2 flex items-center gap-2 text-sm font-medium">
-        <CalendarDays size={15} /> {he ? 'פיד יומן (ICS)' : 'Calendar feed (ICS)'}
+        <CalendarDays size={15} /> {he ? 'פיד לוח השנה (ICS)' : 'Calendar feed (ICS)'}
       </p>
       <p className="mb-2 text-xs text-fg-muted">
         {he
-          ? 'הירשם לפיד ביומן Google/Apple/Outlook — פעולות עם תאריך יעד ומטרות עם תאריך מופיעות ביומן שלך.'
-          : 'Subscribe in Google/Apple/Outlook Calendar — actions with due dates and dated goals show up in your calendar.'}
+          ? 'להצגת פעולות ומטרות עם תאריך יעד בלוח השנה. הכתובת כוללת מפתח קריאה נפרד שמאפשר גם לקרוא תוכן בחשבון. שמור עליה בסוד.'
+          : 'Show dated actions and goals in your calendar. Keep this URL private. It includes a separate read-only key that can also read your account content.'}
       </p>
       {feedUrl ? (
         <div className="flex items-center gap-2">
@@ -220,6 +285,7 @@ function CalendarFeedBlock() {
           <Button
             size="sm"
             variant="secondary"
+            aria-label={he ? 'העתק את כתובת הפיד' : 'Copy feed URL'}
             onClick={async () => {
               await navigator.clipboard.writeText(feedUrl);
               setCopied(true);
@@ -232,6 +298,11 @@ function CalendarFeedBlock() {
         <Button size="sm" variant="secondary" onClick={() => createFeed.mutate()} disabled={createFeed.isPending}>
           {he ? 'צור כתובת פיד' : 'Create feed URL'}
         </Button>
+      )}
+      {createFeed.isError && (
+        <p role="alert" className="text-sm text-danger">
+          {he ? 'יצירת כתובת הפיד נכשלה.' : 'Could not create the feed URL.'}
+        </p>
       )}
     </div>
   );

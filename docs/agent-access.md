@@ -3,8 +3,8 @@
 Your Dreamward is a system your own AI agents can work with: any MCP-capable
 agent (Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, VS Code,
 Windsurf, OpenCode, Hermes…) or automation (n8n, scripts) gets access to your
-book — authenticated with personal API keys, scoped read or read & write, and
-fully audited. It's also how **AI subscriptions** plug in: your Claude /
+book according to the permissions on a personal API key. You can also let an
+agent propose new entries without giving it access to the book. Your Claude /
 ChatGPT / Gemini agent runs Clarity's rituals on *your* subscription.
 
 ## Personal API keys
@@ -12,12 +12,64 @@ ChatGPT / Gemini agent runs Clarity's rituals on *your* subscription.
 Created in **Settings → AI agent access**. Each key has:
 
 - a **name** ("Claude Code on desktop") so audit entries are attributable,
-- a **scope** — `read` (GET only) or `write` (full CRUD),
-- a one-time token reveal (`lbk_…`) — only a SHA-256 hash is stored,
+- a **scope** — `read` (GET only), `write` (content CRUD) or `propose` (draft submission only),
+- a one-time token reveal (`lbk_…` or `dwp_…`) with a stored hash and display prefix,
 - revocation (key stays listed with its history; token dies instantly).
 
 Keys never grant admin. A disabled account's keys stop working on the next
 request. All `/api/v1` traffic is rate-limited per key (120/min).
+
+## Submit drafts for owner approval
+
+Use a server, web app and CLI that all support proposals. Published version
+0.9.1 predates this feature. In **Settings → AI agent access**, issue a separate
+`propose` key. Inject `DREAMWARD_URL` and `DREAMWARD_API_KEY` from the host's secret
+store and launch `dreamward mcp --proposals-only`. Keep the token out of chat,
+command arguments and shared configuration. Use HTTPS for a remote server.
+
+The only tools are `get_access_status` and `submit_draft`. No resources or
+prompts are advertised. The API permits just `GET /api/v1/whoami` (with
+`user: null`) and `POST /api/v1/drafts`. The key cannot read the book, list
+drafts, resolve a proposal, edit existing content or manage keys. The API
+also rejects submissions with ordinary read or write keys.
+
+Show the exact suggestion to the owner and get consent **before sending**.
+Submission stores the proposed text in the owner's private proposal history.
+Send one JSON object per suggestion, for example
+
+```json
+{
+  "kind": "action",
+  "title": "Test a short break",
+  "text": "Try a five-minute walk after lunch.",
+  "sourceLabel": "Weekly planning session",
+  "sourceRef": "sample-0001",
+  "sourceDate": "2026-01-15"
+}
+```
+
+Keep titles within 160 characters and text within 4,000. Include a short
+source label (up to 120 characters) the owner can recognize. Use an opaque
+reference (8–80 letters, digits, underscores or hyphens) per suggestion
+and a calendar date. A successful submission returns only `id` and
+`received: true`. Retry with the same key, reference and content to get
+the same receipt, even after resolution. Different content under the same
+reference returns HTTP 409. Each key can have up to 100 pending drafts.
+New submissions at that limit return HTTP 429. Retries still return their
+original receipts within the request rate limit. Key rotation starts a new reference namespace.
+The MCP tool distinguishes `source_conflict`, `pending_limit` and
+`rate_limited` without returning the upstream response body.
+
+Review pending drafts under **Settings → AI agent access**. Approval creates
+one new journal entry for `insight` (noon on the source date in the
+approver’s local time zone), or a new
+unlinked action for `action`. Rejection leaves the book unchanged. Resolved
+insights keep their calendar date in the web journal across time zones
+unless the owner later changes the entry date. Resolved
+proposals remain in history. Revoking the key stops new requests and leaves
+existing pending items for the owner to decide. Before downgrading, resolve
+outstanding drafts and revoke the key. Older servers reject its `dwp_` prefix.
+The separate queue state also prevents 0.9.1 from executing pending drafts.
 
 ## The audit trail
 
@@ -27,15 +79,17 @@ payload summary, the HTTP status — and for updates/deletes the **full prior
 state of the row**, so anything an agent changed can be recovered by hand.
 View it under **Settings → AI agent access → Recent agent activity**.
 Action deletes are soft (restorable in the DB); other entities rely on the
-prior-state capture.
+prior-state capture. Draft submissions use a metadata-only activity record.
+The audit omits draft text and source references, including on validation errors.
 
 ## REST surface — `/api/v1`
 
-`Authorization: Bearer lbk_…`. Content routes only — no auth/admin/LLM-config
-surface is reachable with an API key.
+Send the personal key as a bearer token. Authentication, admin and provider
+configuration are unavailable with API keys.
 
 | Area | Endpoints |
 |---|---|
+| Drafts | `GET /whoami`, `POST /drafts` (submission requires `propose`) |
 | Search | `GET /api/v1/search?q=` |
 | Categories | `GET /categories`, `GET /categories/:id`, `PUT /sections/:id/content` (markdown) |
 | Content blocks | `GET /content-blocks[/:id]`, `PUT /content-blocks/:id/content` (markdown) |
@@ -52,7 +106,7 @@ surface is reachable with an API key.
 Identity sections take `statement`, `states`, `standards` and `beliefShifts`
 (`[{from, to}]`) on `PUT /sections/:id/content`.
 
-## Connect your agent (2 minutes)
+## Connect your agent with book access
 
 1. **Create a key** — *Settings → AI agent access → Create key*. Pick
    **Read & write** if the agent should be able to update your book, **Read**

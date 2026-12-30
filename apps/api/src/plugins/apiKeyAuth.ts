@@ -1,7 +1,7 @@
 /* ============================================================================
  * apps/api — plugins/apiKeyAuth.ts
  * Bearer-token auth for the /api/v1 agent surface. Parallel to the cookie
- * session in plugins/auth.ts: resolves `Authorization: Bearer lbk_…` to a
+ * session in plugins/auth.ts: resolves a personal bearer key to a
  * uid + scope. API keys NEVER grant admin — req.role is hard-coded 'user'
  * (the tenant context only uses it for per-user paths, not privileges).
  * ========================================================================= */

@@ -8,6 +8,8 @@
 import type { FastifyInstance } from 'fastify';
 import { desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { agentDraftSchema } from '@dreamward/shared';
+import { submitDraft } from '../services/agentDrafts';
 import { getDb, schema } from '../db/client';
 import {
   updateSectionContent,
@@ -44,7 +46,7 @@ const journalMarkdownSchema = z.object({ title: z.string().nullable().optional()
 export default async function agentApiRoutes(app: FastifyInstance) {
   /** Who am I? — lets agents adapt (e.g. the MCP server hides write tools for read keys). */
   app.get('/whoami', async (req) => {
-    const user = getControlDb()
+    const user = req.apiKey?.scope === 'propose' ? null : getControlDb()
       .select({ id: controlSchema.controlUsers.id, email: controlSchema.controlUsers.email })
       .from(controlSchema.controlUsers)
       .where(eq(controlSchema.controlUsers.id, req.uid!))
@@ -54,6 +56,25 @@ export default async function agentApiRoutes(app: FastifyInstance) {
       key: { name: req.apiKey?.name ?? null, scope: req.apiKey?.scope ?? 'read' },
       server: { version: APP_VERSION, schema: bundledMigrations().length },
     };
+  });
+
+  app.post('/drafts', {
+    bodyLimit: 32 * 1024,
+    // Never propagate a snippet of a malformed document or database errors.
+    errorHandler(error, req, reply) {
+      const status = error.statusCode ?? 500;
+      if (status === 429) return reply.code(status).send({ error: 'rate_limited' });
+      req.log.error({ status }, 'draft submission failed');
+      return reply.code(status).send({ error: status >= 500 ? 'internal_error' : 'invalid_draft' });
+    },
+  }, async (req, reply) => {
+    if (req.apiKey?.scope !== 'propose') return reply.code(403).send({ error: 'insufficient_scope' });
+    const parsed = agentDraftSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_draft' });
+    const receipt = submitDraft(req.apiKey, parsed.data);
+    if (receipt === 'conflict') return reply.code(409).send({ error: 'source_conflict' });
+    if (receipt === 'full') return reply.code(429).send({ error: 'pending_limit' });
+    return receipt;
   });
 
   /**
