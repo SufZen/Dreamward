@@ -7,21 +7,24 @@
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, lt } from 'drizzle-orm';
 import { z } from 'zod';
-import { apiKeyScopeSchema } from '@dreamward/shared';
+import { alignmentSelectionSchema, apiKeyScopeSchema } from '@dreamward/shared';
 import { getDb, getUid, schema } from '../db/client';
 import { getControlDb, controlSchema, audit } from '../db/control';
-import { generateApiKey, hashApiKey, displayPrefix } from '../lib/apiKeys';
+import { generateApiKey, hashApiKey, displayPrefix, parseSelection } from '../lib/apiKeys';
+import { alignmentOptions, previewBoard, validSelection } from '../services/alignment';
 
 const createKeySchema = z.object({
   name: z.string().min(1).max(80),
   scope: apiKeyScopeSchema.default('read'),
-});
+  selection: alignmentSelectionSchema.optional(),
+}).strict().refine((key) => (key.scope === 'alignment') === !!key.selection);
 
 function toPublic(row: typeof controlSchema.apiKeys.$inferSelect) {
   return {
     id: row.id,
     name: row.name,
     scope: row.scope,
+    selection: parseSelection(row.alignmentSelection),
     tokenPrefix: row.tokenPrefix,
     createdAt: row.createdAt,
     lastUsedAt: row.lastUsedAt,
@@ -30,7 +33,18 @@ function toPublic(row: typeof controlSchema.apiKeys.$inferSelect) {
 }
 
 export default async function apiKeyRoutes(app: FastifyInstance) {
-  app.get('/api-keys', async () => {
+  app.get('/api-keys/alignment-options', async (_req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return alignmentOptions();
+  });
+
+  app.get<{ Params: { id: string } }>('/api-keys/alignment-board/:id', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return previewBoard(req.params.id) ?? reply.code(404).send({ error: 'not_found' });
+  });
+
+  app.get('/api-keys', async (_req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const db = getControlDb();
     const rows = db
       .select()
@@ -42,8 +56,11 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
   });
 
   app.post('/api-keys', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const parsed = createKeySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'bad_request' });
+    const { selection } = parsed.data;
+    if (selection && !validSelection(selection)) return reply.code(400).send({ error: 'invalid_selection' });
     const uid = getUid();
     const token = generateApiKey(parsed.data.scope);
     const db = getControlDb();
@@ -53,6 +70,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
         userId: uid,
         name: parsed.data.name,
         scope: parsed.data.scope,
+        alignmentSelection: selection ? JSON.stringify(selection) : null,
         tokenHash: hashApiKey(token),
         tokenPrefix: displayPrefix(token),
       })
@@ -69,7 +87,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
     const db = getControlDb();
     const res = db
       .update(controlSchema.apiKeys)
-      .set({ revokedAt: Date.now() })
+      .set({ revokedAt: Date.now(), alignmentSelection: null })
       .where(and(eq(controlSchema.apiKeys.id, id), eq(controlSchema.apiKeys.userId, uid)))
       .run();
     if (res.changes === 0) return reply.code(404).send({ error: 'not_found' });

@@ -6,6 +6,7 @@
 import { startStdio } from './lib';
 
 startStdio({
+  alignmentOnly: process.argv.includes('--alignment-only'),
   proposalsOnly: process.argv.includes('--proposals-only'),
   requireRead: process.argv.includes('--require-read'),
   checkOnly: process.argv.includes('--check-only'),

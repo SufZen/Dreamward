@@ -12,12 +12,41 @@ ChatGPT / Gemini agent runs Clarity's rituals on *your* subscription.
 Created in **Settings → AI agent access**. Each key has:
 
 - a **name** ("Claude Code on desktop") so audit entries are attributable,
-- a **scope** — `read` (GET only), `write` (content CRUD) or `propose` (draft submission only),
-- a one-time token reveal (`lbk_…` or `dwp_…`) with a stored hash and display prefix,
-- revocation (key stays listed with its history; token dies instantly).
+- a **scope** — `alignment` (selected records), `read` (whole-book GET), `write` (content CRUD) or `propose` (draft submission only),
+- a one-time token reveal (`dwa_…`, `lbk_…` or `dwp_…`) with a stored hash,
+- revocation effective on the next request. A response already in flight may still arrive.
 
 Keys never grant admin. A disabled account's keys stop working on the next
 request. All `/api/v1` traffic is rate-limited per key (120/min).
+
+## Read selected records
+
+For a planning assistant, use **Selected records only**. Enter a name, choose
+individual items, then create a key. The picker starts empty. Selecting a goal
+leaves its actions unchecked. Inspect the text before including a board.
+Expand **What is shared now** to check an active selection. Revoke and replace
+the key to change it. Each agent should have its own key.
+
+Use matching builds of the server, web app and CLI. Check that
+`dreamward mcp --help` lists `--alignment-only`. Inject a dedicated pair of
+`DREAMWARD_URL` and `DREAMWARD_API_KEY` from the host's secret store and run
+`dreamward mcp --alignment-only`. Use HTTPS or loopback HTTP. This mode ignores
+saved logins, rejects redirects and refuses to start without verified scope.
+Keep the token out of chat, arguments, setup output and shared files.
+
+| MCP tool (no arguments) | GET under `/api/v1` | Result |
+|---|---|---|
+| `get_access_status` | `/whoami` | Scope `alignment`, version and user schema. Account and key name are omitted. |
+| `get_alignment` | `/alignment` | Selected records, progress, one suggested next step and a seven-day review |
+| `get_selected_board` | `/alignment/board` | One matching board revision as text and layout. Absent, changed or deleted boards return HTTP 404. |
+
+All three tools are read-only. The API checks the key and selection on every
+request before reading the user's workspace. There are no resources, prompt
+templates, general lists, search, calendar feed, journal, memory, cached
+briefing, media, proposal submission or write permissions. Native
+`--check-only` limits MCP discovery with a **whole-book** read key. Use a new
+selection key for this profile. See the [permission matrix, demo, client
+checks and recovery steps](alignment.md).
 
 ## Submit drafts for owner approval
 
@@ -90,6 +119,7 @@ configuration are unavailable with API keys.
 | Area | Endpoints |
 |---|---|
 | Drafts | `GET /whoami`, `POST /drafts` (submission requires `propose`) |
+| Selected read | `GET /alignment`, `GET /alignment/board` (both require `alignment`) |
 | Search | `GET /api/v1/search?q=` |
 | Categories | `GET /categories`, `GET /categories/:id`, `PUT /sections/:id/content` (markdown) |
 | Content blocks | `GET /content-blocks[/:id]`, `PUT /content-blocks/:id/content` (markdown) |

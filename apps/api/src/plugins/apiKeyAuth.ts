@@ -7,11 +7,13 @@
  * ========================================================================= */
 import fp from 'fastify-plugin';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { AlignmentSelection } from '@dreamward/shared';
 import { resolveApiKey, type ApiKeyScope } from '../lib/apiKeys';
 
 export interface RequestApiKey {
   id: number;
   scope: ApiKeyScope;
+  selection?: AlignmentSelection;
   name: string;
 }
 
@@ -35,6 +37,6 @@ export default fp(async (app) => {
     }
     req.uid = resolved.uid;
     req.role = 'user'; // keys never grant admin
-    req.apiKey = { id: resolved.keyId, scope: resolved.scope, name: resolved.name };
+    req.apiKey = { id: resolved.keyId, scope: resolved.scope, name: resolved.name, selection: resolved.selection };
   });
 });

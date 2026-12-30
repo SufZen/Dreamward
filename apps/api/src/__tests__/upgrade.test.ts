@@ -145,7 +145,10 @@ describe('upgrade from v0.3.1', () => {
 
   it('stamps version metadata on every database', () => {
     const control = new Database(join(DATA, 'control.db'), { readonly: true });
-    expect(control.pragma('user_version', { simple: true })).toBe(1);
+    expect(control.pragma('user_version', { simple: true })).toBe(2);
+    expect(control.pragma('table_info(api_keys)')).toContainEqual(
+      expect.objectContaining({ name: 'alignment_selection', notnull: 0 }),
+    );
     const cmeta = Object.fromEntries((control.prepare('SELECT key, value FROM app_meta').all() as { key: string; value: string }[]).map((r) => [r.key, r.value]));
     expect(cmeta.created_version).toBe('pre-0.4');
     expect(cmeta.app_version_last).toMatch(/^\d+\.\d+\.\d+/);

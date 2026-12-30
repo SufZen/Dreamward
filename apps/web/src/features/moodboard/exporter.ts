@@ -4,12 +4,23 @@
  * reflow-to-template when the board has a template applied.
  * ========================================================================= */
 import Konva from 'konva';
-import { EXPORT_FORMATS, getTemplate, type ExportFormatId } from '@dreamward/shared';
+import { EXPORT_FORMATS, getTemplate, type ExportFormatId, type MoodboardText } from '@dreamward/shared';
 import { downloadZip } from 'client-zip';
 import { loadImage } from './useImage';
 import type { Asset, BoardItem, BoardWithItems } from './hooks';
 
 export type ExportMode = 'fit' | 'reflow';
+
+export function boardLayers(items: BoardItem[], texts: MoodboardText[] = []) {
+  return [...items, ...texts].sort((a, b) => a.zIndex - b.zIndex);
+}
+
+export function textProps(item: MoodboardText) {
+  const { x, y, width, height, rotation, fontSize, text } = item;
+  const rtl = /^[^a-zA-Z\u0590-\u08ff]*[\u0590-\u08ff]/.test(text);
+  const align = item.align === 'start' ? (rtl ? 'right' : 'left') : item.align;
+  return { x, y, width, height, rotation, fontSize, text, align, fill: item.color ?? '#ffffff', direction: rtl ? 'rtl' : 'ltr' };
+}
 
 async function renderBoard(
   board: BoardWithItems,
@@ -27,46 +38,35 @@ async function renderBoard(
   const bg = (board.background as { color?: string } | null)?.color ?? '#0a0a0f';
   layer.add(new Konva.Rect({ x: 0, y: 0, width: targetW, height: targetH, fill: bg }));
 
-  const items = board.items.slice().sort((a, b) => a.zIndex - b.zIndex);
-
-  let placements: { item: BoardItem; x: number; y: number; w: number; h: number }[];
-
-  const template = mode === 'reflow' && board.templateId ? getTemplate(board.templateId) : undefined;
-  if (template) {
-    const slots = template.layout(items.length, targetW, targetH);
-    placements = items.map((item, i) => {
-      const s = slots[i] ?? slots[slots.length - 1] ?? { x: 0, y: 0, width: targetW, height: targetH };
-      return { item, x: s.x, y: s.y, w: s.width, h: s.height };
-    });
-  } else {
-    // uniform fit/letterbox of the design canvas into the target
-    const scale = Math.min(targetW / board.canvasWidth, targetH / board.canvasHeight);
-    const offX = (targetW - board.canvasWidth * scale) / 2;
-    const offY = (targetH - board.canvasHeight * scale) / 2;
-    placements = items.map((item) => ({
-      item,
-      x: offX + item.x * scale,
-      y: offY + item.y * scale,
-      w: item.width * scale,
-      h: item.height * scale,
-    }));
-  }
-
-  for (const p of placements) {
-    const asset = assetsById.get(p.item.assetId);
+  // Text has canvas coordinates. Preserve that composition instead of
+  // reflowing just the images, and keep off-canvas content out of the bars.
+  const items = boardLayers(board.items, board.textItems);
+  const template = mode === 'reflow' && !board.textItems?.length && board.templateId ? getTemplate(board.templateId) : undefined;
+  const slots = template?.layout(items.length, targetW, targetH);
+  const scale = Math.min(targetW / board.canvasWidth, targetH / board.canvasHeight);
+  const group = new Konva.Group(template ? {} : {
+    x: (targetW - board.canvasWidth * scale) / 2, y: (targetH - board.canvasHeight * scale) / 2,
+    scaleX: scale, scaleY: scale,
+    clip: { x: 0, y: 0, width: board.canvasWidth, height: board.canvasHeight },
+  });
+  layer.add(group);
+  for (const [index, item] of items.entries()) {
+    if ('text' in item) {
+      group.add(new Konva.Text(textProps(item)));
+      continue;
+    }
+    const asset = assetsById.get(item.assetId);
     if (!asset) continue;
     const img = await loadImage(`/media/${asset.webPath}`);
-    const crop = p.item.crop ?? { x: 0, y: 0, w: 1, h: 1 };
-    layer.add(
+    const crop = item.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    const { x, y, width, height } = slots?.[index] ?? slots?.at(-1) ?? item;
+    group.add(
       new Konva.Image({
         image: img,
-        x: p.x,
-        y: p.y,
-        width: p.w,
-        height: p.h,
-        rotation: template ? 0 : p.item.rotation,
-        opacity: p.item.opacity,
-        cornerRadius: p.item.cornerRadius,
+        x, y, width, height,
+        rotation: template ? 0 : item.rotation,
+        opacity: item.opacity,
+        cornerRadius: item.cornerRadius,
         crop: {
           x: crop.x * img.naturalWidth,
           y: crop.y * img.naturalHeight,

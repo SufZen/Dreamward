@@ -7,7 +7,7 @@
  * ========================================================================= */
 import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { apiKeyScopeSchema, type ApiKeyScope } from '@dreamward/shared';
+import { alignmentSelectionSchema, apiKeyScopeSchema, type AlignmentSelection, type ApiKeyScope } from '@dreamward/shared';
 import { getControlDb, controlSchema } from '../db/control';
 
 export const TOKEN_PREFIX = 'lbk_';
@@ -16,19 +16,30 @@ const PREFIX_DISPLAY_LEN = 12;
 const LAST_USED_BUMP_MS = 60_000;
 
 export type { ApiKeyScope };
-// Older servers accept only lbk_ and check for read-only by exclusion. A
-// rollback must never turn a new proposal key into a general write key.
-const PROPOSE_PREFIX = 'dwp_';
+// Older servers accept only lbk_ and check for read-only by exclusion.
+const prefixes: Record<ApiKeyScope, string> = {
+  read: TOKEN_PREFIX, write: TOKEN_PREFIX, propose: 'dwp_', alignment: 'dwa_',
+};
+
+export function parseSelection(json: string | null): AlignmentSelection | undefined {
+  if (!json) return;
+  try {
+    return alignmentSelectionSchema.parse(JSON.parse(json));
+  } catch {
+    return undefined;
+  }
+}
 
 export interface ResolvedApiKey {
   keyId: number;
   uid: number;
   scope: ApiKeyScope;
+  selection?: AlignmentSelection;
   name: string;
 }
 
 export function generateApiKey(scope: ApiKeyScope = 'read'): string {
-  return (scope === 'propose' ? PROPOSE_PREFIX : TOKEN_PREFIX) + randomBytes(32).toString('base64url');
+  return prefixes[scope] + randomBytes(32).toString('base64url');
 }
 
 export function hashApiKey(token: string): string {
@@ -44,14 +55,14 @@ export function displayPrefix(token: string): string {
  * or disabled-user keys — the caller answers 401 without detail.
  */
 export function resolveApiKey(token: string): ResolvedApiKey | null {
-  const proposalKey = token.startsWith(PROPOSE_PREFIX);
-  if (!proposalKey && !token.startsWith(TOKEN_PREFIX)) return null;
+  if (!Object.values(prefixes).some((prefix) => token.startsWith(prefix))) return null;
   const db = getControlDb();
   const row = db
     .select({
       id: controlSchema.apiKeys.id,
       userId: controlSchema.apiKeys.userId,
       scope: controlSchema.apiKeys.scope,
+      selection: controlSchema.apiKeys.alignmentSelection,
       name: controlSchema.apiKeys.name,
       revokedAt: controlSchema.apiKeys.revokedAt,
       lastUsedAt: controlSchema.apiKeys.lastUsedAt,
@@ -61,7 +72,9 @@ export function resolveApiKey(token: string): ResolvedApiKey | null {
     .get();
   if (!row || row.revokedAt !== null) return null;
   const scope = apiKeyScopeSchema.safeParse(row.scope);
-  if (!scope.success || proposalKey !== (scope.data === 'propose')) return null;
+  if (!scope.success || !token.startsWith(prefixes[scope.data])) return null;
+  const selection = parseSelection(row.selection);
+  if (scope.data === 'alignment' ? !selection : row.selection !== null) return null;
 
   const user = db
     .select({ status: controlSchema.controlUsers.status })
@@ -78,5 +91,5 @@ export function resolveApiKey(token: string): ResolvedApiKey | null {
       .run();
   }
 
-  return { keyId: row.id, uid: row.userId, scope: scope.data, name: row.name };
+  return { keyId: row.id, uid: row.userId, scope: scope.data, name: row.name, selection };
 }

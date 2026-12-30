@@ -369,6 +369,10 @@ export const moodboardItemSchema = z.object({
   opacity: z.number().min(0).max(1).default(1),
 });
 export type MoodboardItem = z.infer<typeof moodboardItemSchema>;
+export const moodboardTextSchema = moodboardItemSchema.pick({
+  id: true, moodboardId: true, x: true, y: true, width: true, height: true, rotation: true, zIndex: true,
+}).extend({ text: z.string(), fontSize: z.number(), color: z.string().nullable(), align: z.string() });
+export type MoodboardText = z.infer<typeof moodboardTextSchema>;
 
 export const moodboardSchema = z.object({
   id: z.string(),
@@ -386,6 +390,7 @@ export const moodboardSchema = z.object({
 });
 export const moodboardWithItemsSchema = moodboardSchema.extend({
   items: z.array(moodboardItemSchema),
+  textItems: z.array(moodboardTextSchema),
 });
 export const createMoodboardSchema = z.object({
   title: z.string().min(1),
