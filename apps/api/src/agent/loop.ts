@@ -141,7 +141,7 @@ export async function runAgentTurn(args: RunArgs): Promise<void> {
     } catch (err) {
       if (err instanceof LlmError && err.looksLikeToolsUnsupported) {
         // provider rejects the tools param → downgrade for the rest of this turn
-        persistToolsDetected(provider.id, false);
+        persistToolsDetected(provider, false);
         useTools = false;
         emit({ type: 'tool_result', name: 'system', summary: 'מעבר למצב ללא כלים' });
         await runFallback(args, buildMessages(false));
@@ -162,7 +162,7 @@ export async function runAgentTurn(args: RunArgs): Promise<void> {
     // detect a model that emits malformed/empty tool calls repeatedly → downgrade
     const allBad = toolCalls.every((c) => !c.name);
     if (allBad && ++malformedStreak >= 2) {
-      persistToolsDetected(provider.id, false);
+      persistToolsDetected(provider, false);
       await runFallback(args, buildMessages(false));
       break;
     }

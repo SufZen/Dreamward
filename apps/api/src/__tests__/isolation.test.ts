@@ -60,6 +60,20 @@ describe('cross-user isolation', () => {
     expect(existsSync(join(process.env.DATA_DIR!, 'users', '2', 'lifebook.db'))).toBe(true);
   });
 
+  it('only lets the owner turn off their saved model', async () => {
+    const created = await app.inject({
+      method: 'POST', url: '/api/llm/providers', headers: { cookie: userCookie },
+      payload: { name: 'Local fixture', baseUrl: 'http://127.0.0.1:11434/v1', model: 'fixture' },
+    });
+    expect(created.json()).toMatchObject({ isActive: true });
+    const url = '/api/llm/providers/' + created.json().id + '/deactivate';
+    const available = async () => (await app.inject({ url: '/api/agent/available', headers: { cookie: userCookie } })).json();
+    expect((await app.inject({ method: 'POST', url, headers: { cookie: adminCookie } })).statusCode).toBe(404);
+    expect(await available()).toEqual({ available: true });
+    expect((await app.inject({ method: 'POST', url, headers: { cookie: userCookie } })).statusCode).toBe(200);
+    expect(await available()).toEqual({ available: false });
+  });
+
   it('keeps journal entries private to their author', async () => {
     const created = await app.inject({
       method: 'POST',

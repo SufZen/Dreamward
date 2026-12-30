@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CalendarCheck, Check as CheckIcon, Plus, Trophy } from 'lucide-react';
-import { CATEGORIES } from '@dreamward/shared';
+import { buildAlignment, CATEGORIES } from '@dreamward/shared';
 import {
   BreathingOrb,
   Button,
@@ -23,6 +23,7 @@ import { useActions, useCreateAction, useUpdateAction, type Action } from '@/fea
 import { useGoals, useGoalsProgress, useSetGoalStatus, type Goal } from '@/features/goals/hooks';
 import { useCreateRating, useCurrentChapter, useLatestRatings } from '@/features/chapter/hooks';
 import type { JournalEntry } from '@/features/journal/hooks';
+import { useDailyChoice } from '@/features/today/DailyChoice';
 import { markReviewed } from './lastReview';
 
 const DAY = 86_400_000;
@@ -59,8 +60,11 @@ export function ReviewPage() {
   const [finished, setFinished] = useState(false);
   const { data: actions, isLoading } = useActions();
   const heading = useRef<HTMLHeadingElement>(null);
+  const plan = useWeekPlan();
+  const savingWeek = plan.update.isPending;
 
   const go = (i: number) => {
+    if (savingWeek) return;
     setStep(i);
     requestAnimationFrame(() => heading.current?.focus());
   };
@@ -73,7 +77,12 @@ export function ReviewPage() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
-      <Stepper steps={STEPS} step={step} onGo={go} />
+      <Stepper
+        steps={STEPS}
+        step={step}
+        onGo={savingWeek ? undefined : go}
+        aside={savingWeek && <span role="status">{he ? 'שומר…' : 'Saving…'}</span>}
+      />
       <div key={key} className="rz-animate-fade-up flex flex-col gap-5">
         <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold outline-none">
           {
@@ -91,7 +100,7 @@ export function ReviewPage() {
         {key === 'wins' && <Wins actions={actions ?? []} />}
         {key === 'wheel' && <RateFocus />}
         {key === 'goals' && <GoalSweep />}
-        {key === 'week' && <PlanWeek actions={actions ?? []} />}
+        {key === 'week' && <PlanWeek actions={actions ?? []} plan={plan} />}
         {key === 'reflect' && (
           <Reflect
             onSaved={() => {
@@ -105,11 +114,11 @@ export function ReviewPage() {
       {key !== 'reflect' && (
         <div className="flex items-center gap-3 border-t border-border pt-4">
           {step > 0 && (
-            <Button variant="ghost" onClick={() => go(step - 1)}>
+            <Button variant="ghost" disabled={savingWeek} onClick={() => go(step - 1)}>
               <ArrowRight size={15} className="ltr:rotate-180" /> {he ? 'הקודם' : 'Back'}
             </Button>
           )}
-          <Button className="ms-auto" onClick={() => go(step + 1)}>
+          <Button className="ms-auto" disabled={savingWeek} onClick={() => go(step + 1)}>
             {step === 0 ? (he ? 'להתחיל' : 'Begin') : he ? 'הבא' : 'Next'}{' '}
             <ArrowLeft size={15} className="ltr:rotate-180" />
           </Button>
@@ -348,18 +357,36 @@ function GoalSweepRow({ goal }: { goal: Goal }) {
   );
 }
 
-function PlanWeek({ actions }: { actions: Action[] }) {
+// Keep original dates and retry state for the entire review, including step changes.
+function useWeekPlan() {
+  const update = useUpdateAction();
+  const [chosen, setChosen] = useState(() => new Map<string, Action['dueDate']>());
+  return { update, chosen, setChosen };
+}
+
+function PlanWeek({ actions, plan }: { actions: Action[]; plan: ReturnType<typeof useWeekPlan> }) {
   const { lang } = useLang();
   const he = lang === 'he';
-  const update = useUpdateAction();
+  const { update, chosen, setChosen } = plan;
   const { data: goals } = useGoals();
+  const { data: chapter } = useCurrentChapter();
+  const { decision } = useDailyChoice();
   const deadline = useMemo(endOfNextWeek, []);
   const open = actions.filter((a) => a.status === 'todo');
-  // Already dated within the week: shown, not chosen again.
-  const [onWeek] = useState(() => open.filter((a) => a.dueDate != null && a.dueDate <= deadline).map((a) => a.id));
+  // A refetch gives our choices the weekly deadline. Keep them selectable for undo.
+  const [onWeek] = useState(() => open
+    .filter((a) => !chosen.has(a.id) && a.dueDate != null && a.dueDate <= deadline)
+    .map((a) => a.id));
   const already = open.filter((a) => onWeek.includes(a.id));
-  const candidates = open.filter((a) => !onWeek.includes(a.id));
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [showAll, setShowAll] = useState(false);
+  const { weekly } = buildAlignment({ actions, goals: goals ?? [], chapter: chapter ?? null, sections: [] });
+  const order = new Map(weekly.openActionIds.map((id, index) => [id, index]));
+  if (decision?.choice === 'do') order.set(decision.actionId, -1);
+  // Keep unlinked steps in their usual order after the goal-linked suggestions.
+  const candidates = open.filter((a) => !onWeek.includes(a.id))
+    .sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size));
+  const failedId = update.isError ? update.variables.id : undefined;
+  const visible = candidates.filter((a, i) => showAll || i < 12 || chosen.has(a.id) || a.id === failedId);
   const goalTitle = new Map((goals ?? []).map((g) => [g.id, g.title]));
 
   const toggle = (a: Action) => {
@@ -368,13 +395,14 @@ function PlanWeek({ actions }: { actions: Action[] }) {
       toast(he ? 'שלושה צעדים נוספים לשבוע זה מספיק. אפשר להחליף אחד.' : 'Three more steps is plenty for a week. Swap one out.');
       return;
     }
-    setChosen((prev) => {
-      const n = new Set(prev);
-      if (on) n.add(a.id);
-      else n.delete(a.id);
-      return n;
+    update.mutate({ id: a.id, dueDate: on ? deadline : chosen.get(a.id) ?? null }, {
+      onSuccess: () => setChosen((prev) => {
+        const next = new Map(prev);
+        if (on) next.set(a.id, a.dueDate);
+        else next.delete(a.id);
+        return next;
+      }),
     });
-    update.mutate({ id: a.id, dueDate: on ? deadline : a.dueDate });
   };
 
   if (open.length === 0)
@@ -389,7 +417,8 @@ function PlanWeek({ actions }: { actions: Action[] }) {
       type="button"
       role={selectable ? 'checkbox' : undefined}
       aria-checked={selectable ? on : undefined}
-      disabled={!selectable}
+      disabled={!selectable || update.isPending}
+      aria-busy={update.isPending && update.variables.id === a.id}
       onClick={() => selectable && toggle(a)}
       className={cn(
         'flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-start transition-colors duration-fast',
@@ -442,12 +471,25 @@ function PlanWeek({ actions }: { actions: Action[] }) {
                 : 'Add up to three more — they’ll be due by the end of the week.'}
           </h2>
           <ul className="flex flex-col gap-2">
-            {candidates.slice(0, 12).map((a) => (
+            {visible.map((a) => (
               <li key={a.id}>
                 <Row a={a} on={chosen.has(a.id)} selectable />
+                {failedId === a.id && (
+                  <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-danger">
+                    {he ? 'לא הצלחנו לשמור את השינוי.' : 'Could not save this change.'}
+                    <Button size="sm" variant="secondary" onClick={() => toggle(a)}>
+                      {he ? 'נסה שוב' : 'Try again'}
+                    </Button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
+          {visible.length < candidates.length && (
+            <Button size="sm" variant="ghost" onClick={() => setShowAll(true)}>
+              {he ? 'הצגת כל הצעדים' : 'Show all steps'}
+            </Button>
+          )}
         </section>
       )}
     </div>

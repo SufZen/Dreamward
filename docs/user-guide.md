@@ -123,6 +123,42 @@ Visual collages: upload images (stored privately, auto-resized), arrange them
 on the canvas, add text, start from templates. **Snapshots** capture the state
 of your boards/content so you can compare or restore later.
 
+## One step for today
+
+In **Goals**, give an open goal a step. If you choose a life area in your
+chapter's focus, **Today** gives that step priority. Within the same priority,
+the earliest due date comes first. Open **View goal** to see the goal, or
+follow **Vision and identity** to revisit the area in your book.
+
+**I’ll do this** brings the step to the top. **Skip today** and **Choose rest**
+leave all steps open. You can change your mind with **Change choice**. The
+choice lasts for this local day in this browser tab, including refreshes.
+It creates no journal entry or reminder. Use the checkbox when you finish.
+**Weekly review** shows your completed work. In **Next week**, your open
+choice comes first unless it is already scheduled. The remaining suggestions
+use the same priorities as Today. Use **Show all steps** to see the rest,
+including steps without a goal. Selecting a step sets its due date.
+Wait for the change to save before moving to another step. If saving fails,
+choose **Try again**. You can return to **Next week** during this review
+and deselect a step to restore its previous date, including an empty date.
+The whole flow works without AI.
+
+## AI connections
+
+Open **Settings → AI connections** and check the account shown. Guided
+start offers the same four options after your first move. Selecting an
+option opens its controls. A selected provider or active key tells you
+how access is configured. Use **Test** for a provider or check recent
+agent activity to see evidence of use.
+
+Choose **Without AI → Turn off Clarity** to stop new Clarity calls and
+keep saved providers. A request already sent may still finish. Changing the
+active provider's API key or model also stops follow-up calls using the old
+settings. Your routines can run again when you activate a provider.
+**Own agent** and **REST API** share
+the key list. To stop external access, revoke the relevant keys there,
+including any calendar feed you no longer need.
+
 ## Clarity — your personal assistant
 
 Meet **Clarity** (the same name in Hebrew): a personal assistant that brings
@@ -133,23 +169,21 @@ serves your vision and current chapter, asks one good question at a time, and
 ends with one small next step.
 
 Clarity chats over *your* content — searching it, reading items, reviewing
-goals, and **proposing** changes. Proposals are never applied automatically:
-you review and approve/reject each one. It is grounded in what you actually
-wrote — never inventing content.
+goals and **proposing** changes. You can approve or reject chat proposals.
+Scheduled routines have their own controls below.
 
-To enable it, add an AI provider in **Settings → AI models**:
-
-1. **Add provider** → pick a preset (OpenRouter is the easiest; free models
-   exist) → paste your API key → **Test** → make it active.
-2. Your key is encrypted at rest and shown only masked. Other users never see
-   it and their usage never touches it.
+Open **Settings → AI connections → Clarity**. Choose **Add provider**, then
+pick a preset and enter your model details. Use an API key where required.
+For a local model, the server needs access to the model's address. Saving
+the first provider activates it. Use the circle beside a saved provider
+to activate it again. Your provider may charge for calls, including tests.
 
 Details and the experimental ChatGPT option: [ai-providers.md](ai-providers.md).
 
 ### Autonomous routines
 
 Once a provider is active you can let Clarity work for you on a schedule
-(**Settings → Autonomous Clarity routines**): a **daily plan** that reviews your
+(**Settings → AI connections → Clarity → Autonomous Clarity routines**): a **daily plan** that reviews your
 goals and proposes today's 3–5 priorities (and refreshes the morning
 briefing), a **weekly review prep** every Friday, and a **goal drift** check
 that flags stalled goals with suggested next steps. Proposals wait for your
@@ -159,16 +193,74 @@ routine shows when it last ran and what it did, and has a "Run now" button.
 
 ## External AI agents
 
-Beyond the built-in Clarity, you can plug in outside agents — Claude Code,
-Codex, Hermes, or anything MCP-capable — with a personal API key
-(**Settings → AI agent access**). Keys are scoped (read-only or read &
-write), shown once, revocable at any time, and **everything an agent changes
-is logged** in the same Settings screen, including what the data looked like
-before the change. Setup guide: [agent-access.md](agent-access.md).
+In **Settings → AI connections**, choose **Own agent** or **REST API**.
+Both open **AI agent access** directly. Give each connection its own name
+and the smallest permission it needs. Copy its key once into the client's
+secret store. Revoke it individually from the same list.
+
+- For suggestions without book access, choose **Drafts only**. Broader
+  read access can include your journal. **Read & write** permits direct changes.
+- For local stdio, choose the command shown for your key in **Own agent**.
+  Use `dreamward mcp --alignment-only` for selected records where available,
+  `dreamward mcp --proposals-only` for drafts, `dreamward mcp --require-read`
+  for whole-book read access and `dreamward mcp` for read and write.
+  A Secure MCP Tunnel requires a compatible
+  connector. Remote MCP requires an authenticated bridge configured separately.
+- Automations can use the server's `/api/v1` REST API. Keep the matching
+  Clarity routine off when an external automation already runs it.
+
+See [agent access](agent-access.md) for setup and scope details.
+
+### Review a draft
+
+Open **Settings → AI connections → Draft inbox**. Check the connection name,
+the source the agent reported, the date and the destination. An insight
+creates a journal entry on the source date. An action creates an open step.
+Choose **Approve** to keep the wording, or **Edit** the title and text,
+then **Approve edits**. **Cancel edits** restores the original. **Reject**
+removes the draft from the inbox without adding anything to your book.
+Edits stay on screen until approval. The original submission remains
+attributed to the agent. Retrying it cannot create another item.
+
+## Combined pilot
+
+These options require builds that include the journey and selected access.
+
+### Resume the journey with AI off
+
+1. Open **21-day journey** at `/journey`. Choose the trusted participant JSON file on your device, pick your pace and select **Start day one**.
+2. Try an exercise. **Mark as done** records progress. Use the separate save control only for work you want in your book. You can continue without opening a conversation with Clarity.
+3. Refresh and select the file again. The file stays in tab memory. The browser keeps day marks and preferences for this account and course version, without restoring unsaved exercise text. If storage is unavailable, progress lasts only until you leave the screen.
+4. Use **Journey map** to revisit a day. After day 21, open **Summary and next steps**. In **Journey settings**, choose **Gentle motion**, **Still companion** or **Text only** at any time.
+
+For a group walkthrough, use **Coach demo with a fictional profile** at
+`/journey/demo`. It does not save exercise results. Show a file intended for
+the audience and keep personal work out of the demonstration.
+
+### Give a planning agent selected access
+
+Under **Settings → AI connections → Own agent**, choose **Selected records
+only**. Start with a goal and check the individual steps you want to share.
+You can add a chapter, vision or identity records. Check **What is shared
+now** before using the connection. Ordinary edits to selected records are
+visible. A selected board shares only the reviewed revision's text and
+layout. Editing it stops that board grant. Journal entries and image files
+remain private under this permission.
+
+| MCP mode | Required key | What the client can do |
+|---|---|---|
+| `--alignment-only` | Selected records only | Read selected information and its daily and weekly suggestions. |
+| `--proposals-only` | Drafts only | Submit drafts for review without reading your book. |
+| `--check-only` | Whole-book read | Check status through MCP. The underlying key still permits whole-book API reads. |
+
+Check `dreamward mcp --help` before setup. If the selection option or
+`--alignment-only` is missing, stop and use matching builds. Never fall
+back to a whole-book key. To change a selection, revoke the existing key
+and create a new one.
 
 ## Your calendar
 
-**Settings → AI agent access → Calendar feed** gives you a private URL to
+**Settings → AI connections → Own agent → Calendar feed** gives you a private URL to
 subscribe to from Google/Apple/Outlook Calendar. Actions with due dates and
 goals with target dates show up as all-day events (completed ones marked ✓).
 Revoke the feed's key to kill the URL.

@@ -99,8 +99,9 @@ async function openStream(provider: ProviderConfig, tokens: CodexTokens, opts: C
     stream: true,
   };
 
-  const doFetch = () =>
-    fetch(CODEX_RESPONSES_URL, {
+  const doFetch = () => {
+    provider.assertActive?.();
+    return fetch(CODEX_RESPONSES_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -114,6 +115,7 @@ async function openStream(provider: ProviderConfig, tokens: CodexTokens, opts: C
       body: JSON.stringify(body),
       signal: opts.signal,
     });
+  };
 
   let res = await doFetch();
   if (res.status >= 400 && res.status < 500 && res.status !== 401) {
@@ -154,6 +156,7 @@ export async function* codexChatStream(provider: ProviderConfig, opts: ChatOptio
 
   let res = await openStream(provider, tokens, opts);
   if (res.status === 401) {
+    provider.assertActive?.();
     tokens = await refreshTokens(tokens);
     persistTokens(provider.id, tokens);
     res = await openStream(provider, tokens, opts);

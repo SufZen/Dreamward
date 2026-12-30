@@ -129,7 +129,7 @@ export interface LlmProviderPublic {
   kind: ProviderKind;
   name: string;
   baseUrl: string;
-  /** masked, e.g. "sk-…ab12" — the real key never leaves the server */
+  /** Kept for older clients. Use hasKey to display credential status. */
   apiKeyMasked: string | null;
   hasKey: boolean;
   model: string;
@@ -263,8 +263,11 @@ export const agentDraftReceiptSchema = z.object({
   received: z.literal(true),
 }).strict();
 export type AgentDraftReceipt = z.infer<typeof agentDraftReceiptSchema>;
+export const draftEditSchema = agentDraftSchema.pick({ title: true, text: true }).strict();
+export type DraftEdit = z.infer<typeof draftEditSchema>;
 export const draftReviewSchema = z.object({
   reviewedDraft: agentDraftReceiptSchema.shape.id,
+  edit: draftEditSchema.optional(),
   // Local UTC offset at noon on the source date, including daylight saving.
   offsetMinutes: z.number().int().min(-12 * 60).max(14 * 60),
 }).strict();

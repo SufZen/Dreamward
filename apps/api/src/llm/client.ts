@@ -148,6 +148,7 @@ export async function* chatStream(
     const body = await res.text().catch(() => '');
     // Quirky providers reject stream_options entirely — retry once without it.
     if (res.status >= 400 && res.status < 500 && body.toLowerCase().includes('stream_options')) {
+      provider.assertActive?.();
       res = await fetch(url(provider), {
         method: 'POST',
         headers: buildHeaders(provider),

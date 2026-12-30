@@ -15,6 +15,7 @@ export {
 export * from './schemas';
 export * from './templates';
 export * from './agent';
+export * from './alignment-method';
 export * from './ikigai';
 export * from './rituals';
 export * from './onboarding';

@@ -214,6 +214,27 @@ scores; the other areas are one click away. Everything else (gallery,
 snapshots, any page or area) is in the command palette, and Snapshots is
 also in Settings.
 
+**Today.** Inside the steps card, explain one suggestion in terms of its
+actual goal and, where relevant, chapter focus. Offer skip and rest even
+when no goal qualifies. Choosing a step brings it to the top. Keep its
+checkbox as the single completion control.
+
+**AI connections.** Guided start and Settings use the same four links.
+The highlighted link identifies the open panel. State the selected provider
+and external access separately, using text that also works without colour.
+Keep the account visible and provide a keyboard link straight to the inbox.
+In an external draft, keep attribution, source date and destination visible
+during edits. Use automatic direction for the two editable fields and
+isolate names, dates and technical strings in mixed-direction text.
+
+**Combined pilot.** The 21-day journey keeps the current day, map and
+completion controls usable with the decorative companion hidden. Offer
+Gentle motion, Still companion and Text only. Respect reduced motion even
+in Gentle motion. Restore keyboard focus after dialogs close. Label the
+fictional coach demo clearly. Use the same controls in both themes and
+mirror navigation for Hebrew. In the connection center, start the record
+picker empty and show exactly what each active selection shares.
+
 **Command palette (⌘K / Ctrl K, or the search field in the sidebar).** Jump
 to any page or area, find a goal or journal entry by its words (matches are
 listed first, so Enter opens what you already have), switch theme or

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ProposalRow } from '@dreamward/shared';
+import type { DraftEdit, ProposalRow } from '@dreamward/shared';
 import { api } from '@/lib/api';
+import { useMe } from '@/features/auth/useAuth';
 
 interface ProposalsResponse {
   items: ProposalRow[];
@@ -18,8 +19,11 @@ export function usePendingCount() {
 }
 
 export function usePendingAgentDrafts() {
+  const { data: me } = useMe();
   return useQuery({
-    queryKey: ['proposals', 'external'],
+    queryKey: ['proposals', 'external', me?.id],
+    enabled: !!me,
+    gcTime: 0,
     queryFn: () => api.get<ProposalsResponse>('/proposals?source=external&status=pending'),
     refetchInterval: 30_000,
     select: (d) => d.items,
@@ -47,8 +51,9 @@ export function useResolveProposal() {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ['proposals'] });
   const approve = useMutation({
-    mutationFn: ({ id, source }: ProposalRow) => api.post<ProposalRow>(`/proposals/${id}/approve`, source ? {
+    mutationFn: ({ id, source, edit }: ProposalRow & { edit?: DraftEdit }) => api.post<ProposalRow>(`/proposals/${id}/approve`, source ? {
       reviewedDraft: id,
+      edit,
       offsetMinutes: -new Date(source.sourceDate + 'T12:00:00').getTimezoneOffset(),
     } : undefined),
     onSuccess: () => invalidateAll(qc),

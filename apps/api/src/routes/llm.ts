@@ -3,7 +3,7 @@ import { desc, eq } from 'drizzle-orm';
 import { createProviderSchema, updateProviderSchema, type LlmProviderPublic } from '@dreamward/shared';
 import { getDb, schema } from '../db/client';
 import { uuid, nowMs } from '../lib/id';
-import { encryptSecret, decryptSecret } from '../lib/crypto';
+import { encryptSecret } from '../lib/crypto';
 import { testProvider } from '../llm/test';
 import { toConfig } from '../llm/providers';
 import { assertProviderUrlAllowed, UnsafeUrlError } from '../lib/urlGuard';
@@ -17,14 +17,8 @@ const listModelsSchema = z.object({ baseUrl: z.string().url(), apiKey: z.string(
 
 function modelsError(err: unknown): { error: string; message: string } {
   if (err instanceof UnsafeUrlError) return { error: 'unsafe_url', message: err.message };
-  if (err instanceof LlmError) return { error: 'provider_error', message: `HTTP ${err.status ?? '?'}: ${err.body || err.message}`.slice(0, 300) };
-  return { error: 'provider_error', message: err instanceof Error ? err.message.slice(0, 300) : String(err) };
-}
-
-function mask(key: string | null): string | null {
-  if (!key) return null;
-  const plain = decryptSecret(key);
-  return plain.length <= 6 ? '…' : `${plain.slice(0, 3)}…${plain.slice(-4)}`;
+  if (err instanceof LlmError && err.status) return { error: 'provider_error', message: `HTTP ${err.status}` };
+  return { error: 'provider_error', message: 'model_discovery_failed' };
 }
 
 function toPublic(row: typeof schema.llmProviders.$inferSelect): LlmProviderPublic {
@@ -33,7 +27,7 @@ function toPublic(row: typeof schema.llmProviders.$inferSelect): LlmProviderPubl
     name: row.name,
     kind: (row.kind ?? 'openai-compat') as LlmProviderPublic['kind'],
     baseUrl: row.baseUrl,
-    apiKeyMasked: mask(row.apiKey),
+    apiKeyMasked: row.apiKey ? '…' : null,
     hasKey: !!row.apiKey,
     model: row.model,
     toolsMode: row.toolsMode as LlmProviderPublic['toolsMode'],
@@ -135,6 +129,14 @@ export default async function llmRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  app.post('/llm/providers/:id/deactivate', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const result = getDb().update(schema.llmProviders).set({ isActive: 0, updatedAt: nowMs() })
+      .where(eq(schema.llmProviders.id, id)).run();
+    if (!result.changes) return reply.code(404).send({ error: 'not_found' });
+    return { ok: true };
+  });
+
   app.post('/llm/providers/:id/activate', async (req, reply) => {
     const { id } = req.params as { id: string };
     const db = getDb();
@@ -214,6 +216,7 @@ export default async function llmRoutes(app: FastifyInstance) {
     const db = getDb();
     const row = db.select().from(schema.llmProviders).where(eq(schema.llmProviders.id, id)).get();
     if (!row) return reply.code(404).send({ error: 'not_found' });
-    return testProvider(toConfig(row));
+    const test = await testProvider(toConfig(row));
+    return test.ok ? test : { ...test, error: 'provider_test_failed' };
   });
 }

@@ -52,15 +52,24 @@ export default async function proposalRoutes(app: FastifyInstance) {
       const source = draftSource(row);
       if (row.status !== (source ? DRAFT_PENDING : 'pending')) return { resolved: row.status };
       let entryDate: number | undefined;
+      let payload = row.payload;
       if (source) {
         const review = draftReviewSchema.safeParse(req.body);
         if (!review.success || review.data.reviewedDraft !== id) return { needsReview: true };
+        // Apply the owner's wording only to the new item. Keep the original
+        // submission intact for attribution and identical retry receipts.
+        const edit = review.data.edit;
+        if (edit) {
+          if (row.type === 'create_journal_entry') payload = { title: edit.title, bodyMarkdown: edit.text };
+          else if (row.type === 'create_action') payload = { title: edit.title, description: edit.text };
+          else return { needsReview: true };
+        }
         entryDate = Date.parse(source.sourceDate + 'T12:00:00Z') - review.data.offsetMinutes * 60_000;
       }
       let decision;
       try {
         const resultRef = tx.transaction(() =>
-          executeProposal(row.type as ProposalType, row.payload, row.conversationId, row.id, entryDate),
+          executeProposal(row.type as ProposalType, payload, row.conversationId, row.id, entryDate),
         );
         // Keep the date-only projection valid until the owner changes the
         // journal timestamp. The original source date remains in history.

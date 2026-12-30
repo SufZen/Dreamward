@@ -37,6 +37,8 @@ export type StreamEvent =
   | { type: 'done'; finishReason: string | null };
 
 export interface ProviderConfig {
+  /** Clarity turns stay bound to the selected provider. Explicit tests can probe an inactive one. */
+  assertActive?: () => void;
   id: string;
   name: string;
   kind: 'openai-compat' | 'openai-codex';

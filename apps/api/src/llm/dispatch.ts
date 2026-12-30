@@ -11,6 +11,7 @@ import { assertProviderUrlAllowed } from '../lib/urlGuard';
 
 async function guard(provider: ProviderConfig): Promise<void> {
   if (adapterFor(provider.kind).userBaseUrl) await assertProviderUrlAllowed(provider.baseUrl);
+  provider.assertActive?.();
 }
 
 export async function* chatStream(provider: ProviderConfig, opts: ChatOptions): AsyncGenerator<StreamEvent> {

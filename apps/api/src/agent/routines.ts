@@ -75,6 +75,8 @@ export async function runRoutine(kind: RoutineKind, autoApprove: boolean): Promi
     signal: AbortSignal.timeout(180_000),
   });
 
+  // Don't apply proposals or start a briefing on a newly selected provider.
+  provider.assertActive?.();
   let autoApplied = 0;
   if (autoApprove) {
     for (const p of captured) {

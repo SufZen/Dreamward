@@ -188,6 +188,34 @@ describe('external drafts', () => {
     for (const secret of [token, fixture.text, fixture.title, fixture.sourceLabel, fixture.sourceRef]) expect(JSON.stringify(audit).includes(secret)).toBe(false);
   });
 
+  it.each(['action', 'insight'])('applies owner edits once and keeps the original %s receipt', async (kind) => {
+    const item = { ...fixture, kind, sourceRef: 'edited-' + kind };
+    const receipt = agentDraftReceiptSchema.parse((await submit(token, item)).json());
+    const { id } = receipt;
+    const url = '/api/proposals/' + id + '/approve';
+    const edit = { title: 'Revised title', text: 'Owner wording' };
+    const review = (headers: Record<string, string>, changes: object) =>
+      app.inject({ method: 'POST', url, headers, payload: { reviewedDraft: id, offsetMinutes: 0, edit: changes } });
+    expect((await review(bearer(token), edit)).statusCode).toBe(401);
+    expect((await review({ cookie: other }, edit)).statusCode).toBe(404);
+    for (const invalid of [{ title: ' ' }, { text: 'x'.repeat(4001) }, { goalId: 'another' }, { sourceDate: '2020-01-01' }]) {
+      expect((await review({ cookie: owner }, { ...edit, ...invalid })).statusCode).toBe(400);
+    }
+    expect((await list(owner)).find((d) => d.id === id)?.summary).toBe(item.title);
+    const approved = (await review({ cookie: owner }, edit)).json<ProposalRow>();
+    expect(approved).toMatchObject({ status: 'approved', source: { agent: 'Agent A', sourceRef: item.sourceRef } });
+    expect((await review({ cookie: owner }, edit)).statusCode).toBe(409);
+    expect((await submit(token, item)).json()).toEqual(receipt);
+    expect((await submit(token, { ...item, ...edit })).statusCode).toBe(409);
+    const rows = (await app.inject({ url: kind === 'action' ? '/api/actions' : '/api/journal', headers: { cookie: owner } })).json();
+    expect(rows.filter((row: { title: string }) => row.title === edit.title)).toMatchObject([{
+      id: approved.resultRef,
+      ...(kind === 'action'
+        ? { description: edit.text, sourceProposalId: id, goalId: null }
+        : { bodyRichtext: expect.stringContaining(edit.text), sourceDate: item.sourceDate }),
+    }]);
+  });
+
   it('limits pending drafts by key and preserves retries and owner decisions', async () => {
     const key = await newKey('propose');
     for (let n = 0; n < 100; n++) {

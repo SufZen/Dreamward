@@ -21,11 +21,27 @@ export async function testProvider(provider: ProviderConfig): Promise<TestResult
 
   // 1) basic completion
   try {
-    await chatOnce(provider, {
+    const { content, finishReason } = await chatOnce(provider, {
       messages: [{ role: 'user', content: 'Reply with the single word: ok' }],
       maxTokens: 5,
       signal: AbortSignal.timeout(10_000),
     });
+    // A stream can fail or end early after returning HTTP 200 and partial text.
+    if (!content.trim() || finishReason === 'error' || (provider.kind === 'openai-codex' && finishReason !== 'stop')) {
+      throw new LlmError('Provider did not complete the test');
+    }
+    const latencyMs = Date.now() - started;
+    provider.assertActive?.();
+
+    // 2) Probe only compatible endpoints. Persistence checks the settings
+    // again after the response, including when the probe failed.
+    let toolsDetected: boolean | null = null;
+    if (provider.toolsMode === 'auto') {
+      const adapter = adapterFor(provider.kind);
+      toolsDetected = adapter.nativeTools ? true : adapter.probeTools ? await probeTools(provider) : null;
+      if (toolsDetected !== null) persistToolsDetected(provider, toolsDetected);
+    }
+    return { ok: true, latencyMs, toolsDetected };
   } catch (err) {
     return {
       ok: false,
@@ -34,19 +50,6 @@ export async function testProvider(provider: ProviderConfig): Promise<TestResult
       error: describe(err),
     };
   }
-  const latencyMs = Date.now() - started;
-
-  // 2) tools capability (only meaningful in auto mode). Kinds with native
-  //    tool-calling (e.g. Codex / Responses API) are not probed — the generic
-  //    OpenAI probe would hit the wrong endpoint and wrongly disable tools.
-  let toolsDetected: boolean | null = null;
-  if (provider.toolsMode === 'auto') {
-    const adapter = adapterFor(provider.kind);
-    toolsDetected = adapter.nativeTools ? true : adapter.probeTools ? await probeTools(provider) : null;
-    if (toolsDetected !== null) persistToolsDetected(provider.id, toolsDetected);
-  }
-
-  return { ok: true, latencyMs, toolsDetected };
 }
 
 async function probeTools(provider: ProviderConfig): Promise<boolean> {
