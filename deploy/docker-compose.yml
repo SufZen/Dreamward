@@ -68,7 +68,7 @@ services:
     logging: *logging
 
   caddy:
-    image: caddy:2.11.6-alpine
+    image: caddy:2.11.9-alpine
     profiles: [https]
     ports:
       - "80:80"
